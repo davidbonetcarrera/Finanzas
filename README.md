@@ -84,6 +84,10 @@ Los importes aceptan `475.50`, `475,50`, `1,075.50` o `$600`.
 - **El presupuesto cuenta como gasto:** una partida con presupuesto (p. ej. Super $600) cuenta los $600 como gasto en todas partes (barra de arriba, total de la categoría, Totales e informes) desde el principio del mes, con «gastado $X» en pequeño. Si te pasas, cuenta lo gastado de verdad.
 - **Finalizar una partida:** cuando termines, por ejemplo, el súper del mes, ábrelo en Gastos y toca **«Finalizar»**. Desde ese momento sólo cuenta lo gastado de verdad: si sobró presupuesto, **ese dinero vuelve al saldo libre**; si te pasaste, el exceso ya estaba restado. Se puede deshacer con «Reabrir». (Los meses que se cerraron con la versión anterior, pasando el sobrante a Ahorros, se pueden reabrir desde Totales.)
 
+### Iconos por tipo de gasto (v1.15)
+
+Cada gasto (fijos, bebé y generales) tiene un icono al principio de su fila: tócalo y elige el tipo (comida, súper, hogar, salud, deporte, golf, etc.). Dentro de una partida con transacciones, cada compra puede tener otro icono (si no, usa el de la partida). El icono se recuerda para los meses nuevos. En Totales (mes, año o varios meses) y en el PDF y el Excel aparece «Por tipo de gasto», que suma lo mismo que «Gastos». El botón «Sugerir tipos por nombre» clasifica de una vez los gastos sin icono.
+
 ### Reglas de cálculo
 - **Presupuesto** = dinero reservado. No es gasto real, pero sí se resta del saldo libre mientras no se pase a Ahorros.
 - **Gasto real** = importe directo, o suma de transacciones en partidas con desglose (el importe nunca se cuenta dos veces).

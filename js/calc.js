@@ -89,6 +89,37 @@ export function monthCalc(month) {
   };
 }
 
+/**
+ * Gasto por tipo (icono) de un mes. Suma lo mismo que «Gastos»: importes
+ * directos, transacciones (con su tipo o el de su partida) y el presupuesto
+ * aún por gastar de partidas no finalizadas (con el tipo de la partida).
+ * Devuelve { [tag]: { committed, real } } ('' = sin tipo).
+ */
+export function tagCalc(month, into = {}) {
+  if (!month) return into;
+  const closed = !!month.budgetsClosed;
+  const add = (tag, committed, real) => {
+    const e = into[tag] || (into[tag] = { committed: 0, real: 0 });
+    e.committed += committed; e.real += real;
+  };
+  for (const { key } of CATS) {
+    for (const it of month[key]) {
+      const tag = it.tag || '';
+      if (it.mode !== 'tx') { if (it.amount) add(tag, it.amount, it.amount); continue; }
+      for (const t of it.tx) if (t.amount) add(t.tag || tag, t.amount, t.amount);
+      const c = itemCalc(it);
+      if (!closed && c.reserved) add(tag, c.reserved, 0);
+    }
+  }
+  return into;
+}
+
+/** Lista ordenada de mayor a menor para mostrar. */
+export function tagList(byTag) {
+  return Object.entries(byTag).filter(([, e]) => e.committed !== 0)
+    .map(([tag, e]) => ({ tag, ...e })).sort((a, b) => (a.tag === '') - (b.tag === '') || b.committed - a.committed);
+}
+
 const norm = (s) => s.trim().toLowerCase();
 
 /** Resumen de varios meses (año completo o selección). Sólo usa meses guardados. */
@@ -147,7 +178,10 @@ export function periodCalc(state, keys) {
   const topItems = [...spend.values()].map((e) => ({ ...e, avg: n ? Math.round(e.real / n) : 0 }))
     .sort((a, b) => b.real - a.real);
 
-  return { months, monthsWithData: n, totals: tot, avg, budgets, topItems };
+  const byTag = {};
+  for (const key of sorted) tagCalc(state.months[key] || null, byTag);
+
+  return { months, monthsWithData: n, totals: tot, avg, budgets, topItems, byTag: tagList(byTag) };
 }
 
 /** Fin de mes: el presupuesto sin gastar pasa a Ahorros y deja de reservarse. */

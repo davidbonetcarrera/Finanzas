@@ -110,10 +110,21 @@ assert.match(superTxt, /Quedan \$124\.50/);
 assert.match(superTxt, /pend\. \$205\.00/);
 await shot('02-gastos-super');
 
+// 4b. Iconos (tipo de gasto): un toque en el icono al principio de la fila
+await page.getByRole('button', { name: 'Tipo de Renta: sin elegir' }).click();
+await dlg().getByRole('button', { name: 'Hogar' }).click();
+await page.getByRole('button', { name: 'Tipo de Super: sin elegir' }).click();
+await shot('02c-iconos');
+await dlg().getByRole('button', { name: 'Súper' }).click();
+await page.waitForTimeout(150);
+assert.equal((await page.getByRole('button', { name: 'Tipo de Renta: Hogar' }).textContent()).trim(), '🏠');
+assert.equal(await page.getByRole('button', { name: 'Tipo de Super: Súper' }).count(), 1);
+await shot('02d-gastos-iconos');
+
 // 5. Bebé: partida con presupuesto y una compra puntual
 await page.getByRole('button', { name: '+ Añadir partida del bebé' }).click();
 await fill('Nombre', 'Pañales');
-await dlg().getByLabel('Tipo').selectOption('tx');
+await dlg().locator('select[name=mode]').selectOption('tx');
 await fill('Presupuesto mensual', '80');
 await submit('Añadir');
 await page.locator('.item.tx', { hasText: 'Pañales' }).getByRole('button', { name: '+ Transacción' }).click();
@@ -156,6 +167,11 @@ await page.getByRole('button', { name: 'Totales', exact: true }).click();
 const tot = await page.locator('.view').textContent();
 for (const s of ['$3,000.00', '$2,040.99', '$1,916.49', '$759.01', '$200.00', '$1,615.50', '$300.99', '$1,184.50', '$680.00', '$80.00']) assert.ok(tot.includes(s), 'Totales contiene ' + s);
 await shot('04-totales-mes');
+const tagTxt = await page.locator('section.card', { hasText: 'Por tipo de gasto' }).textContent();
+assert.match(tagTxt, /Hogar\$1,000\.00/);
+assert.match(tagTxt, /Súper\$600\.00.*gastado \$475\.50/);
+assert.match(tagTxt, /Sin tipo\$440\.99/);
+await page.locator('section.card', { hasText: 'Por tipo de gasto' }).screenshot({ path: OUT + '04b-por-tipo.png' });
 // fin de mes: al finalizar el súper, lo que sobra del presupuesto vuelve al saldo
 assert.match(tot, /toca «Finalizar»/);
 await page.getByRole('button', { name: 'Gastos', exact: true }).click();

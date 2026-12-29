@@ -1,5 +1,6 @@
 // Informe PDF (jsPDF + AutoTable, incluidos localmente en /vendor).
 import { reportData } from './reports.js';
+import { tagInfo } from './tags.js';
 import { fmt } from './money.js';
 import { shortDate } from './dom.js';
 
@@ -62,6 +63,18 @@ export async function buildPdf(state, keys) {
     y = doc.lastAutoTable.finalY + 20;
   };
   const right = (cols) => Object.fromEntries(cols.map((i) => [i, { halign: 'right' }]));
+  const tagSection = () => {
+    const list = r.period.byTag;
+    if (!list.length) return;
+    const tot = r.period.totals.committed;
+    section('Por tipo de gasto');
+    table({
+      head: [['Tipo de gasto', 'Total (con presupuesto)', 'Gastado de verdad', '%']],
+      body: list.map((e) => [tagInfo(e.tag).label, money(e.committed), money(e.real), tot ? Math.round((e.committed / tot) * 100) + '%' : '']),
+      foot: [['Total gastos', money(tot), money(r.period.totals.real), '100%']],
+      columnStyles: right([1, 2, 3]),
+    });
+  };
 
   if (r.single) {
     const m = r.months[0];
@@ -92,6 +105,7 @@ export async function buildPdf(state, keys) {
       tableWidth: 330,
     });
 
+    tagSection();
     section('Ingresos');
     table({
       head: [['Descripción', 'Fecha', 'Observaciones', 'Importe']],
@@ -201,6 +215,7 @@ export async function buildPdf(state, keys) {
       didParseCell: (d) => { if (d.section === 'body' && d.column.index === 9 && String(d.cell.raw).startsWith('-')) d.cell.styles.textColor = C.red; },
     });
 
+    tagSection();
     section('Presupuesto frente a gasto real');
     table({
       head: [['Categoría', 'Partida', 'Meses', 'Presupuesto', 'Gasto real', 'Diferencia', 'Meses con exceso']],

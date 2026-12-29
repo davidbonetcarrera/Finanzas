@@ -75,6 +75,7 @@ await page.getByRole('button', { name: 'Desbloquear', exact: true }).click();
 await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
 await page.getByRole('button', { name: 'Desactivar Face ID' }).click();
 await page.getByRole('button', { name: 'Activar Face ID' }).waitFor();
+await page.waitForTimeout(300);
 await page.reload();
 await page.getByLabel('Contraseña').waitFor();
 assert.equal(await page.getByRole('button', { name: 'Desbloquear con Face ID' }).count(), 0);

@@ -65,7 +65,7 @@ function makeDialog(className = '') {
 /**
  * Formulario en una hoja inferior. Devuelve una promesa con los valores,
  * 'delete' si se pulsa Eliminar, o null si se cancela.
- * field: { name, label, type: text|amount|date|textarea|checkbox|select|password|note, value, options, required, hint, placeholder, show(values) }
+ * field: { name, label, type: text|amount|date|textarea|checkbox|select|password|note|icons, value, options, required, hint, placeholder, show(values) }
  */
 export function formSheet({ title, fields, submitLabel = 'Guardar', deleteLabel = null, onChange = null, validate = null }) {
   return new Promise((resolve) => {
@@ -95,6 +95,20 @@ export function formSheet({ title, fields, submitLabel = 'Guardar', deleteLabel 
       let row;
       if (f.type === 'note') {
         row = h('p', { class: 'form-note' }, f.label);
+      } else if (f.type === 'icons') {
+        // Selector de iconos: f.options = [{ key, icon, label }]
+        const el = h('input', { type: 'hidden', name: f.name });
+        el.value = f.value || '';
+        inputs[f.name] = el;
+        const btns = f.options.map((o) => h('button', {
+          type: 'button', class: 'icon-opt', 'data-key': o.key, 'aria-pressed': String(o.key === el.value), title: o.label,
+          onclick: (e) => {
+            el.value = o.key;
+            for (const b of btns) b.setAttribute('aria-pressed', String(b === e.currentTarget));
+            form.dispatchEvent(new Event('change'));
+          },
+        }, h('span', { class: 'icon-emoji', 'aria-hidden': 'true' }, o.icon), h('small', null, o.label)));
+        row = h('div', { class: 'form-row' }, h('span', { class: 'form-label' }, f.label), h('div', { class: 'icon-grid', role: 'group', 'aria-label': f.label }, btns), f.hint ? h('small', { class: 'form-hint' }, f.hint) : null);
       } else if (f.type === 'checkbox') {
         const el = h('input', { type: 'checkbox', checked: !!f.value, name: f.name });
         inputs[f.name] = el;
@@ -143,6 +157,22 @@ export function formSheet({ title, fields, submitLabel = 'Guardar', deleteLabel 
     dlg.showModal();
     const firstField = fields.find((f) => f.autofocus);
     if (firstField) setTimeout(() => inputs[firstField.name].focus(), 60);
+  });
+}
+
+/** Selector rápido de icono: un toque elige y cierra. Devuelve la clave o null. */
+export function pickIcon({ title, options, value = '' }) {
+  return new Promise((resolve) => {
+    const dlg = makeDialog();
+    let done = false;
+    const finish = (v) => { if (done) return; done = true; dlg.close(); resolve(v); };
+    const grid = h('div', { class: 'icon-grid', role: 'group', 'aria-label': title }, options.map((o) => h('button', {
+      type: 'button', class: 'icon-opt', 'aria-pressed': String(o.key === value), title: o.label, onclick: () => finish(o.key),
+    }, h('span', { class: 'icon-emoji', 'aria-hidden': 'true' }, o.icon), h('small', null, o.label))));
+    dlg.append(h('div', { class: 'sheet-grip', 'aria-hidden': 'true' }), h('h2', { class: 'sheet-title' }, title), grid,
+      h('div', { class: 'sheet-actions' }, h('span', { class: 'spacer' }), h('button', { type: 'button', class: 'btn ghost', onclick: () => finish(null) }, 'Cancelar')));
+    dlg.addEventListener('close', () => finish(null));
+    dlg.showModal();
   });
 }
 

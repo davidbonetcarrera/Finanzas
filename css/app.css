@@ -391,3 +391,20 @@ pre.invite { white-space: pre-wrap; word-break: break-all; font-size: .85rem; ba
 .lock-pass-row { display: flex; gap: 8px; align-items: stretch; }
 .lock-pass-row input { flex: 1; min-width: 0; }
 .lock .bio-btn { flex: 0 0 auto; width: 52px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--accent); }
+/* Tipos de gasto (iconos) */
+.tag-btn { flex: none; width: 40px; height: 40px; display: grid; place-items: center; font-size: 1.35rem; line-height: 1; border-radius: 12px; border: 1px solid var(--line); background: var(--card2, rgba(127,127,127,.08)); padding: 0; }
+.tag-btn.empty { font-size: 1.1rem; color: var(--muted); border-style: dashed; background: none; }
+.tx-top { display: flex; align-items: center; gap: 8px; }
+.tx-top .tx-head { flex: 1; min-width: 0; width: auto; }
+.tag-ico { margin-right: 6px; }
+.icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
+.icon-opt { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; border-radius: 12px; border: 1px solid var(--line); background: none; color: inherit; min-height: 64px; }
+.icon-opt .icon-emoji { font-size: 1.5rem; line-height: 1.1; }
+.icon-opt small { font-size: .68rem; color: var(--muted); text-align: center; line-height: 1.1; }
+.icon-opt[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.icon-opt[aria-pressed="true"] small { color: inherit; }
+.tag-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.tag-list li { display: flex; gap: 10px; align-items: center; }
+.tag-big { font-size: 1.5rem; width: 36px; text-align: center; flex: none; }
+.tag-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.bar.dim i { opacity: .45; }

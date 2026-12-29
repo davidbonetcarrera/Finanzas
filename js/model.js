@@ -2,6 +2,8 @@
 // Cada mes guarda una COPIA independiente de sus partidas: cambiar un mes
 // o una plantilla nunca modifica los meses ya creados.
 
+import { tagKey } from './tags.js';
+
 export const SCHEMA_VERSION = 1;
 
 export const CATS = [
@@ -71,11 +73,12 @@ export function isValidKey(key) {
   return typeof key === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(key);
 }
 
-export function newItem({ name = '', mode = 'direct', amount = 0, budget = 0, tpl = null, paid = false, date = '', notes = '' } = {}) {
-  return { id: uid(), tpl, name, mode, amount, paid, budget, date, notes, tx: [] };
+export function newItem({ name = '', mode = 'direct', amount = 0, budget = 0, tpl = null, paid = false, date = '', notes = '', tag = '' } = {}) {
+  return { id: uid(), tpl, name, mode, amount, paid, budget, date, notes, tag, tx: [] };
 }
-export function newTx({ date = '', desc = '', amount = 0, paid = false } = {}) {
-  return { id: uid(), date, desc, amount, paid };
+// tag '' en una transacción = usa el tipo de su partida
+export function newTx({ date = '', desc = '', amount = 0, paid = false, tag = '' } = {}) {
+  return { id: uid(), date, desc, amount, paid, tag };
 }
 // Horas trabajadas aparte, agrupadas por empresa/cliente: sólo un contador
 // informativo (no cuenta en ningún total).
@@ -147,7 +150,7 @@ export function buildMonth(state, key) {
   const carry = (t, list) => {
     const p = list ? list.find((i) => i.tpl === t.id) : null;
     return newItem({
-      tpl: t.id, name: t.name, mode: t.mode,
+      tpl: t.id, name: t.name, mode: t.mode, tag: (p && p.tag) || t.tag || '',
       amount: p ? p.amount : (t.amount || 0),
       budget: p ? p.budget : (t.budget || 0),
     });
@@ -211,7 +214,7 @@ const arr = (v, max = 5000) => (Array.isArray(v) ? v.slice(0, max) : []);
 
 function normTx(t) {
   t = t || {};
-  return { id: id(t.id), date: date(t.date), desc: str(t.desc), amount: cents(t.amount), paid: bool(t.paid) };
+  return { id: id(t.id), date: date(t.date), desc: str(t.desc), amount: cents(t.amount), paid: bool(t.paid), tag: tagKey(t.tag) };
 }
 function normItem(i) {
   i = i || {};
@@ -219,6 +222,7 @@ function normItem(i) {
     id: id(i.id), tpl: tplId(i.tpl), name: str(i.name, 80), mode: mode(i.mode),
     amount: cents(i.amount), paid: bool(i.paid), budget: cents(i.budget),
     date: date(i.date), notes: str(i.notes, 500), tx: arr(i.tx).map(normTx),
+    tag: tagKey(i.tag),
     src: i.src === 'leftover' ? 'leftover' : '',
     done: bool(i.done),
     who: str(i.who, 80),
@@ -237,7 +241,7 @@ function normIncome(i) {
 function normTpl(t, withMode = true) {
   t = t || {};
   const o = { id: id(t.id), name: str(t.name, 80), amount: cents(t.amount) };
-  if (withMode) { o.mode = mode(t.mode); o.budget = cents(t.budget); }
+  if (withMode) { o.mode = mode(t.mode); o.budget = cents(t.budget); o.tag = tagKey(t.tag); }
   return o;
 }
 

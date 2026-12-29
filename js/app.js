@@ -1,11 +1,12 @@
 // Aplicación principal: pantallas de bloqueo, Ingresos, Gastos, Totales y Ajustes.
-import { h, formSheet, choose, confirmDanger, infoSheet, toast, saveFile, pickFile, todayISO, shortDate, s as svg } from './dom.js';
+import { h, formSheet, pickIcon, choose, confirmDanger, infoSheet, toast, saveFile, pickFile, todayISO, shortDate, s as svg } from './dom.js';
 import { fmt, toInput, parseAmount } from './money.js';
 import {
   CATS, SAVINGS, REIMB, MONTH_NAMES, newState, monthKey, parseKey, shiftKey, keyLabel, yearKeys, newItem, newTx, newIncome,
   viewMonth, ensureMonth, latestBefore, normalizeState, uid, newJob, newHours, jobMinutes, parseHours, fmtHours, hoursMoney, moveUnpaidHours,
 } from './model.js';
-import { itemCalc, monthCalc, periodCalc, reopenBudgets, pendingReimbBefore } from './calc.js';
+import { itemCalc, monthCalc, periodCalc, reopenBudgets, pendingReimbBefore, tagCalc, tagList } from './calc.js';
+import { TAGS, NO_TAG, tagInfo, guessTag } from './tags.js';
 import { createSession, seal, open, openWith, isEnvelope, MIN_PASSPHRASE } from './crypto.js';
 import { loadVault, saveVault, wipeVault, requestPersistence, loadSync, saveSync, loadBio, saveBio } from './store.js';
 import { bioAvailable, bioPlatformReady, bioCreate, bioUnlock } from './bio.js';
@@ -708,9 +709,39 @@ function paidCheck(checked, onToggle, label, fk) {
     h('span', { class: 'box', 'aria-hidden': 'true' }));
 }
 
+// --- Tipos de gasto (iconos) ---
+const tagIcon = (tag, cls = 'tag-ico') => (tag ? h('span', { class: cls, title: tagInfo(tag).label, 'aria-label': tagInfo(tag).label }, tagInfo(tag).icon) : null);
+function tagField(value, forTx = false) {
+  const opts = forTx ? [{ key: '', icon: '↩️', label: 'Igual que la partida' }, ...TAGS] : [...TAGS, NO_TAG];
+  return { name: 'tag', label: forTx ? 'Tipo de gasto' : 'Tipo de gasto (icono)', type: 'icons', value: value || '', options: opts,
+    hint: forTx ? 'Sólo si esta compra es de otro tipo que la partida.' : 'Sirve para ver el resumen por tipo en Totales.' };
+}
+const expenseCat = (cat) => cat === 'fixed' || cat === 'baby' || cat === 'general';
+
+/** Botón con el icono al principio de cada gasto: un toque para elegir el tipo. */
+function tagBtn(cat, it) {
+  if (!expenseCat(cat)) return null;
+  const info = tagInfo(it.tag);
+  return h('button', { class: 'tag-btn' + (it.tag ? '' : ' empty'), 'aria-label': `Tipo de ${it.name}: ${it.tag ? info.label : 'sin elegir'}`, title: info.label,
+    onclick: async (e) => {
+      e.stopPropagation();
+      const k = await pickIcon({ title: `Tipo de gasto · ${it.name}`, options: [...TAGS, NO_TAG], value: it.tag || '' });
+      if (k === null || k === (it.tag || '')) return;
+      mutate((mm) => {
+        const x = mm[cat].find((i) => i.id === it.id);
+        if (!x) return;
+        x.tag = k;
+        const t = x.tpl && (app.state.templates[cat] || []).find((q) => q.id === x.tpl);
+        if (t) t.tag = k; // se recuerda para los meses nuevos
+      });
+      app.virtual.clear();
+    } }, it.tag ? info.icon : '＋');
+}
+
 function directItem(cat, it) {
   const c = itemCalc(it);
   return h('li', { class: 'item direct' + (it.paid ? ' is-paid' : '') },
+    tagBtn(cat, it),
     paidCheck(it.paid, (val) => mutate((mm) => { const x = mm[cat].find((i) => i.id === it.id); if (x) x.paid = val; }), `Pagado: ${it.name}`, 'p-' + it.id),
     h('button', { class: 'item-name', onclick: () => editItem(cat, it) },
       h('span', null, it.name || 'Sin nombre'),
@@ -816,13 +847,14 @@ function txItem(cat, it) {
       : (c.remaining >= 0 ? h('span', null, 'Quedan ', h('b', null, fmt(c.remaining))) : h('span', { class: 'neg' }, 'Excedido por ', h('b', null, fmt(-c.remaining)))))
     : h('span', { class: 'muted' }, 'Sin presupuesto');
   return h('li', { class: 'item tx' + (isOpen ? ' open' : '') + (c.over ? ' over' : '') },
+    h('div', { class: 'tx-top' }, tagBtn(cat, it),
     h('button', { class: 'tx-head', 'aria-expanded': String(isOpen), onclick: () => { isOpen ? app.open.delete(k) : app.open.add(k); render(); } },
       h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'),
       h('span', { class: 'item-name' },
         h('span', null, it.name || 'Sin nombre', c.done ? h('span', { class: 'ok badge' }, '✓ Finalizado') : c.allPaid && c.real ? h('span', { class: 'ok badge' }, '✓ OK') : null),
         h('small', null, `${c.count} transacc.`, c.pending ? ` · pend. ${fmt(c.pending)}` : '')),
       h('span', { class: 'tx-amounts' }, h('b', null, fmt(sav || closedMonth() ? c.real : c.committed)), c.hasBudget ? h('small', null, (sav ? '' : 'gastado ' + fmt(c.real) + ' ') + 'de ' + fmt(c.budget)) : null),
-    ),
+    )),
     c.hasBudget ? h('div', { class: 'bar' + (c.over ? ' over' : '') }, h('i', { style: { width: pct + '%' } })) : null,
     h('div', { class: 'tx-status' }, c.done && c.hasBudget && !sav
       ? (c.remaining > 0 ? h('span', { class: 'pos' }, `✓ Finalizado: los ${fmt(c.remaining)} que sobraron volvieron al saldo`) : c.remaining < 0 ? h('span', { class: 'neg' }, `✓ Finalizado con ${fmt(-c.remaining)} de exceso`) : h('span', { class: 'pos' }, '✓ Finalizado justo en el presupuesto'))
@@ -844,7 +876,7 @@ function txItem(cat, it) {
         paidCheck(t.paid, (val) => mutate((mm) => { const x = mm[cat].find((i) => i.id === it.id); const tt = x && x.tx.find((q) => q.id === t.id); if (tt) tt.paid = val; }), 'Transacción pagada', 'tp-' + t.id),
         h('button', { class: 'tx-row', onclick: () => editTx(cat, it, t) },
           h('span', { class: 'tx-date' }, t.date ? shortDate(t.date) : '—'),
-          h('span', { class: 'tx-desc' }, t.desc || (t.paid ? 'Pagado' : 'Pendiente')),
+          h('span', { class: 'tx-desc' }, t.tag && t.tag !== it.tag ? tagIcon(t.tag) : null, t.desc || (t.paid ? 'Pagado' : 'Pendiente')),
           h('span', { class: 'amount' }, fmt(t.amount)))))),
       h('div', { class: 'tx-actions' },
         h('button', { class: 'btn small primary', onclick: () => editTx(cat, it, null) }, '+ Transacción'),
@@ -859,11 +891,12 @@ async function editTx(cat, it, t) {
   const v = await formSheet({
     title: t ? `Editar · ${it.name}` : `Nueva transacción · ${it.name}`,
     fields: [
+      expenseCat(cat) ? tagField(t ? t.tag : '', true) : null,
       { name: 'amount', label: 'Importe real', type: 'amount', value: t ? t.amount : 0, autofocus: !t },
       { name: 'date', label: 'Fecha', type: 'date', value: t ? t.date : defaultDate() },
       { name: 'desc', label: 'Descripción (opcional)', type: 'text', value: t ? t.desc : '', placeholder: 'Compra semanal, recarga…' },
       { name: 'paid', label: 'Pagado', type: 'checkbox', value: t ? t.paid : true },
-    ],
+    ].filter(Boolean),
     deleteLabel: t ? 'Eliminar' : null,
     validate: (x) => (x.amount <= 0 ? 'El importe debe ser mayor que 0.' : null),
   });
@@ -878,7 +911,7 @@ async function editTx(cat, it, t) {
     if (!x) return;
     let target = t ? x.tx.find((q) => q.id === t.id) : null;
     if (!target) { target = newTx(); x.tx.push(target); }
-    Object.assign(target, { amount: v.amount, date: v.date, desc: v.desc, paid: v.paid });
+    Object.assign(target, { amount: v.amount, date: v.date, desc: v.desc, paid: v.paid, tag: v.tag && v.tag !== x.tag ? v.tag : '' });
   });
   app.open.add('tx-' + it.id);
 }
@@ -889,6 +922,7 @@ async function addItem(cat) {
   const v = await formSheet({
     title: cat === 'fixed' ? 'Nuevo gasto fijo' : cat === 'baby' ? 'Nueva partida del bebé' : isSav ? 'Nuevo ahorro' : 'Nuevo gasto general',
     fields: [
+      expenseCat(cat) ? tagField('') : null,
       { name: 'name', label: 'Nombre', type: 'text', required: true, autofocus: true, placeholder: cat === 'baby' ? 'Pañales, pediatra, cuna…' : isSav ? 'Fondo de emergencia, vacaciones…' : isGeneral ? 'Cena, ropa, regalo…' : 'Gimnasio, agua…' },
       { name: 'mode', label: 'Tipo', type: 'select', value: 'direct', options: [['direct', 'Importe directo (un solo importe)'], ['tx', isSav ? 'Meta + aportaciones' : 'Presupuesto + transacciones']] },
       { name: 'amount', label: isGeneral ? 'Importe real' : 'Importe del mes', type: 'amount', value: 0, show: (x) => x.mode !== 'tx' },
@@ -901,9 +935,9 @@ async function addItem(cat) {
   });
   if (!v || v === 'delete') return;
   mutate((mm) => {
-    const it = newItem({ name: v.name, mode: v.mode, amount: v.mode === 'tx' ? 0 : v.amount, budget: v.mode === 'tx' ? v.budget : 0, paid: v.mode === 'tx' ? false : v.paid, date: v.date || '' });
+    const it = newItem({ name: v.name, mode: v.mode, amount: v.mode === 'tx' ? 0 : v.amount, budget: v.mode === 'tx' ? v.budget : 0, paid: v.mode === 'tx' ? false : v.paid, date: v.date || '', tag: v.tag || '' });
     if (v.recurring) {
-      const t = { id: uid(), name: v.name, mode: v.mode, amount: it.amount, budget: it.budget };
+      const t = { id: uid(), name: v.name, mode: v.mode, amount: it.amount, budget: it.budget, tag: it.tag };
       app.state.templates[cat].push(t);
       it.tpl = t.id;
     }
@@ -918,6 +952,7 @@ async function editItem(cat, it) {
   const v = await formSheet({
     title: `Opciones · ${it.name}`,
     fields: [
+      expenseCat(cat) ? tagField(it.tag) : null,
       { name: 'name', label: 'Nombre', type: 'text', value: it.name, required: true },
       { name: 'mode', label: 'Tipo', type: 'select', value: it.mode, options: [['direct', 'Importe directo'], ['tx', 'Presupuesto + transacciones']] },
       { name: 'amount', label: 'Importe', type: 'amount', value: it.amount, show: (x) => x.mode !== 'tx' },
@@ -951,13 +986,14 @@ async function editItem(cat, it) {
     const x = mm[cat].find((i) => i.id === it.id);
     if (!x) return;
     Object.assign(x, { name: v.name, mode: v.mode, date: v.date, notes: v.notes });
+    if (expenseCat(cat)) x.tag = v.tag || '';
     if (v.mode === 'tx') x.budget = v.budget; else { x.amount = v.amount; x.paid = v.paid; }
     if (cat === 'general') return;
     const tpls = app.state.templates[cat];
     if (v.recurring) {
       let t = x.tpl && tpls.find((q) => q.id === x.tpl);
       if (!t) { t = { id: uid() }; tpls.push(t); x.tpl = t.id; }
-      Object.assign(t, { name: x.name, mode: x.mode, amount: x.amount, budget: x.budget });
+      Object.assign(t, { name: x.name, mode: x.mode, amount: x.amount, budget: x.budget, tag: x.tag || '' });
     } else if (hasTpl) {
       app.state.templates[cat] = tpls.filter((q) => q.id !== x.tpl);
       x.tpl = null;
@@ -1014,6 +1050,7 @@ function monthTotals(c) {
       c.reserved ? h('p', { class: 'muted small' }, `«Gasto» cuenta el presupuesto completo de lo que aún no has finalizado (${fmt(c.reserved)} por gastar). Lo gastado de verdad: ${fmt(c.real)}.`) : null,
       (c.savings || c.reimb) ? h('p', { class: 'muted small' }, 'En ahorros, «Pagado» es lo ya apartado; en reembolsos, lo que ya os devolvieron.') : null,
     ),
+    tagCard(tagList(tagCalc(m)), c.committed, true),
     h('section', { class: 'card' },
       h('h2', null, 'Presupuestos'),
       budgeted.length === 0 ? h('p', { class: 'empty' }, 'No hay partidas con presupuesto asignado este mes.') : h('div', null,
@@ -1059,6 +1096,53 @@ function budgetCloseControls(c) {
   if (c.reserved <= 0) return null;
   return h('div', { class: 'close-box' },
     h('p', { class: 'explain' }, `Los ${fmt(c.reserved)} de presupuesto que aún no has gastado ya están restados de tu saldo libre. Cuando termines una partida (p. ej. el súper del mes), ábrela en Gastos y toca «Finalizar»: lo que sobre vuelve al saldo.`));
+}
+
+/** Resumen por tipo de gasto (icono). */
+function tagCard(list, total, isMonth, nMonths = 0) {
+  const untagged = list.find((e) => e.tag === '');
+  const max = Math.max(1, ...list.map((e) => e.committed));
+  return h('section', { class: 'card' },
+    h('h2', null, 'Por tipo de gasto'),
+    list.length === 0 ? h('p', { class: 'empty' }, 'Aún no hay gastos en este período.') : h('ul', { class: 'tag-list' }, list.map((e) => {
+      const info = tagInfo(e.tag);
+      return h('li', null,
+        h('span', { class: 'tag-big', 'aria-hidden': 'true' }, info.icon),
+        h('div', { class: 'tag-main' },
+          h('div', { class: 'bl-top' }, h('span', null, info.label), h('b', null, fmt(e.committed))),
+          h('div', { class: 'bar' + (e.tag ? '' : ' dim') }, h('i', { style: { width: Math.max(2, (e.committed / max) * 100) + '%' } })),
+          h('small', { class: 'muted' }, [total ? Math.round((e.committed / total) * 100) + '% de los gastos' : null,
+            e.committed !== e.real ? `gastado ${fmt(e.real)}` : null,
+            !isMonth && nMonths > 1 ? `media ${fmt(Math.round(e.committed / nMonths))}/mes` : null].filter(Boolean).join(' · '))));
+    })),
+    untagged ? h('p', { class: 'muted small' }, `Hay ${fmt(untagged.committed)} sin tipo. En Gastos, toca el ＋ al principio de cada uno y elige su icono${isMonth ? ', o deja que la app los sugiera según el nombre.' : '.'}`) : null,
+    untagged && isMonth ? h('button', { class: 'btn small', onclick: suggestTags }, 'Sugerir tipos por nombre') : null,
+  );
+}
+
+/** Asigna un tipo según el nombre a las partidas sin tipo del mes (y a sus plantillas). */
+async function suggestTags() {
+  const m = month();
+  const found = [];
+  for (const { key } of CATS) for (const it of m[key]) { const g = !it.tag && guessTag(it.name); if (g) found.push(`${tagInfo(g).icon} ${it.name}`); }
+  if (!found.length) { toast('No encontré sugerencias. Elige el icono en Opciones de cada gasto.'); return; }
+  const ok = await choose({
+    title: 'Sugerir tipos por nombre',
+    message: [`Se asignará un icono a ${found.length} gasto${found.length > 1 ? 's' : ''} sin tipo de ${keyLabel(app.key)}, y se recordará para los meses nuevos:`, found.join(' · '), 'Luego puedes cambiar cualquiera en Opciones.'],
+    buttons: [{ label: 'Asignar', value: true, class: 'primary' }, { label: 'Cancelar', value: null, class: 'ghost' }],
+  });
+  if (!ok) return;
+  mutate((mm) => {
+    for (const { key } of CATS) for (const it of mm[key]) {
+      const g = !it.tag && guessTag(it.name);
+      if (!g) continue;
+      it.tag = g;
+      const t = it.tpl && (app.state.templates[key] || []).find((q) => q.id === it.tpl);
+      if (t && !t.tag) t.tag = g;
+    }
+  });
+  app.virtual.clear();
+  toast('Tipos asignados');
 }
 
 function periodKeys() {
@@ -1132,6 +1216,7 @@ function periodTotals() {
           t.reimb ? h('tr', { class: 'reimb-row' }, h('td', null, 'Reembolsos'), h('td', null, fmt(t.reimb)), h('td', { colspan: 2 }, t.reimbPending ? `por cobrar ${fmt(t.reimbPending)}` : 'todo cobrado')) : null)),
       h('p', { class: 'muted small' }, `Promedios calculados sólo con los ${p.monthsWithData} meses que tienen datos reales; los presupuestos no cuentan.`),
     ),
+    tagCard(p.byTag, t.committed, false, p.monthsWithData),
     h('section', { class: 'card' },
       h('h2', null, 'Presupuesto frente a gasto real'),
       p.budgets.length === 0 ? h('p', { class: 'empty' }, 'No hay partidas con presupuesto en este período.') : h('div', null,
@@ -1274,7 +1359,7 @@ function viewSettings() {
       h('p', { class: 'muted small' }, 'Elimina todos los datos de este dispositivo. No se puede deshacer: descarga antes una copia.'),
       h('button', { class: 'btn danger', onclick: wipeAll }, 'Borrar todo'),
     ),
-    h('p', { class: 'muted small center' }, 'Finanzas personales · v1.14 · funciona sin conexión'),
+    h('p', { class: 'muted small center' }, 'Finanzas personales · v1.15 · funciona sin conexión'),
   );
 }
 

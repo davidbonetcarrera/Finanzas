@@ -3,7 +3,8 @@
 // transacciones; las hojas lo indican para no sumar dos veces.
 
 import { CATS, SAVINGS, keyLabel, parseKey, MONTH_NAMES } from './model.js';
-import { itemCalc, monthCalc, periodCalc } from './calc.js';
+import { itemCalc, monthCalc, periodCalc, tagCalc, tagList } from './calc.js';
+import { tagInfo } from './tags.js';
 import { toNumber } from './money.js';
 
 export function itemStatus(c) {
@@ -46,7 +47,7 @@ export function reportData(state, keys) {
       key: cat, label,
       items: month ? month[cat].map((it) => {
         const c = itemCalc(it);
-        return { name: it.name, mode: it.mode, date: it.date, notes: it.notes, calc: c, status: itemStatus(c),
+        return { name: it.name, tag: it.tag || '', mode: it.mode, date: it.date, notes: it.notes, calc: c, status: itemStatus(c),
           tx: it.mode === 'tx' ? [...it.tx].sort((a, b) => (a.date || '').localeCompare(b.date || '')) : [] };
       }) : [],
       calc: calc.cats[cat],
@@ -59,7 +60,7 @@ export function reportData(state, keys) {
     const savings = { key: SAVINGS.key, label: SAVINGS.label, items: month && month.savings ? month.savings.map(mapItem) : [], calc: calc.savingsCat };
     const reimb = (month && month.reimb ? month.reimb : []).map((it) => ({ name: it.name, who: it.who, date: it.date, paidDate: it.paidDate, notes: it.notes, amount: it.amount, paid: it.paid }));
     return { reimb, savings, key, label: keyLabel(key), short: MONTH_NAMES[parseKey(key).month - 1].slice(0, 3) + ' ' + String(parseKey(key).year).slice(2), month, calc, cats,
-      incomes: month ? month.incomes : [] };
+      incomes: month ? month.incomes : [], byTag: tagCalc(month) };
   });
   return { keys: sorted, single: sorted.length === 1, title: periodTitle(sorted), months, period: periodCalc(state, sorted) };
 }
@@ -107,15 +108,15 @@ export function workbookSheets(state, keys, now = new Date()) {
   sheets.push({ name: 'Ingresos', rows: inc, header: 0, filter: true, widths: [10, 30, 12, 14, 40] });
 
   // --- Gastos (una fila por partida) ---
-  const g = [['Mes', 'Categoría', 'Partida', 'Tipo', 'Presupuesto', 'Gasto real', 'Pagado', 'Pendiente',
+  const g = [['Mes', 'Categoría', 'Tipo de gasto', 'Partida', 'Tipo', 'Presupuesto', 'Gasto real', 'Pagado', 'Pendiente',
     'Restante (− = exceso)', 'Nº transacciones', 'Estado', 'Fecha', 'Observaciones']];
   for (const m of r.months) for (const cat of m.cats) for (const it of cat.items) {
     const c = it.calc;
-    g.push([m.key, cat.label, it.name, it.mode === 'tx' ? 'Con desglose' : 'Importe directo',
+    g.push([m.key, cat.label, it.tag ? tagInfo(it.tag).label : '', it.name, it.mode === 'tx' ? 'Con desglose' : 'Importe directo',
       c.hasBudget ? M(c.budget) : null, M(c.real), M(c.paid), M(c.pending),
       c.hasBudget ? M(c.remaining) : null, it.mode === 'tx' ? c.count : null, it.status, it.date, it.notes]);
   }
-  sheets.push({ name: 'Gastos', rows: g, header: 0, filter: true, widths: [10, 18, 24, 16, 14, 14, 14, 14, 18, 10, 14, 12, 30] });
+  sheets.push({ name: 'Gastos', rows: g, header: 0, filter: true, widths: [10, 18, 18, 24, 16, 14, 14, 14, 14, 18, 10, 14, 12, 30] });
 
   // --- Ahorros ---
   const sv = [['Mes', 'Partida', 'Tipo', 'Meta', 'Ahorro', 'Apartado', 'Por apartar', 'Estado', 'Fecha', 'Observaciones']];
@@ -143,11 +144,25 @@ export function workbookSheets(state, keys, now = new Date()) {
   if (hr.length > 1) sheets.push({ name: 'Horas', rows: hr, header: 0, filter: true, widths: [10, 22, 12, 30, 10, 16, 14, 10] });
 
   // --- Transacciones ---
-  const tx = [['Mes', 'Categoría', 'Partida', 'Fecha', 'Descripción', 'Importe', 'Pagado']];
+  const tx = [['Mes', 'Categoría', 'Tipo de gasto', 'Partida', 'Fecha', 'Descripción', 'Importe', 'Pagado']];
   for (const m of r.months) for (const cat of [...m.cats, m.savings]) for (const it of cat.items) for (const x of it.tx) {
-    tx.push([m.key, cat.label, it.name, x.date, x.desc, M(x.amount), x.paid ? 'Sí' : 'No']);
+    const tg = cat.key === 'savings' ? '' : (x.tag || it.tag || '');
+    tx.push([m.key, cat.label, tg ? tagInfo(tg).label : '', it.name, x.date, x.desc, M(x.amount), x.paid ? 'Sí' : 'No']);
   }
-  sheets.push({ name: 'Transacciones', rows: tx, header: 0, filter: true, widths: [10, 18, 20, 12, 30, 14, 9] });
+  sheets.push({ name: 'Transacciones', rows: tx, header: 0, filter: true, widths: [10, 18, 18, 20, 12, 30, 14, 9] });
+
+  // --- Por tipo de gasto (iconos): total del período y cada mes ---
+  const tags = r.period.byTag;
+  if (tags.length) {
+    const tot = r.period.totals.committed;
+    const tg = [['Tipo de gasto', 'Total (con presupuesto)', 'Gastado de verdad', '% de los gastos', ...(r.single ? [] : r.months.map((m) => m.short))]];
+    for (const e of tags) {
+      tg.push([tagInfo(e.tag).label, M(e.committed), M(e.real), { v: tot ? Math.round((e.committed / tot) * 1000) / 10 : 0 },
+        ...(r.single ? [] : r.months.map((m) => (m.byTag[e.tag] ? M(m.byTag[e.tag].committed) : null)))]);
+    }
+    tg.push(['Total gastos', MB(tot), MB(r.period.totals.real), { v: 100 }, ...(r.single ? [] : r.months.map((m) => M(m.calc.committed)))]);
+    sheets.push({ name: 'Por tipo de gasto', rows: tg, header: 0, widths: [24, 20, 18, 14, ...r.months.map(() => 12)] });
+  }
 
   // --- Presupuesto vs real ---
   const b = [['Categoría', 'Partida', 'Meses con presupuesto', 'Presupuesto acumulado', 'Gasto real', 'Diferencia (+ ahorro / − exceso)', 'Meses con exceso']];

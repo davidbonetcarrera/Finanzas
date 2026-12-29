@@ -257,7 +257,7 @@ test('Excel: estructura y CRC válidos', () => {
   byName(m, 'fixed', 'Super').budget = 60000;
   byName(m, 'fixed', 'Super').tx.push(newTx({ amount: 47550, desc: 'Compra <semanal> & "más"' }));
   const sheets = workbookSheets(s, ['2026-10']);
-  assert.deepEqual(sheets.map((x) => x.name), ['Resumen', 'Ingresos', 'Gastos', 'Ahorros', 'Reembolsos', 'Transacciones', 'Presupuesto vs real', 'Por partida']);
+  assert.deepEqual(sheets.map((x) => x.name), ['Resumen', 'Ingresos', 'Gastos', 'Ahorros', 'Reembolsos', 'Transacciones', 'Por tipo de gasto', 'Presupuesto vs real', 'Por partida']);
   const bytes = buildXlsx(sheets);
   assert.equal(bytes[0], 0x50); assert.equal(bytes[1], 0x4B);
 });
