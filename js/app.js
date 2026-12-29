@@ -3,7 +3,7 @@ import { h, formSheet, pickIcon, choose, confirmDanger, infoSheet, toast, saveFi
 import { fmt, toInput, parseAmount } from './money.js';
 import {
   CATS, SAVINGS, REIMB, MONTH_NAMES, newState, monthKey, parseKey, shiftKey, keyLabel, yearKeys, newItem, newTx, newIncome,
-  viewMonth, ensureMonth, latestBefore, normalizeState, uid, newJob, newHours, jobMinutes, parseHours, fmtHours, hoursMoney, moveUnpaidHours,
+  viewMonth, ensureMonth, latestBefore, normalizeState, uid, newJob, newHours, jobMinutes, parseHours, fmtHours, hoursMoney, moveUnpaidHours, copyTags,
 } from './model.js';
 import { itemCalc, monthCalc, periodCalc, reopenBudgets, pendingReimbBefore, tagCalc, tagList } from './calc.js';
 import { TAGS, NO_TAG, tagInfo, guessTag } from './tags.js';
@@ -699,8 +699,23 @@ function categorySection(m, cat, label) {
       items.length === 0 ? h('p', { class: 'empty' }, cat === 'baby' ? 'Sin partidas. Crea una (p. ej. «Pañales» con presupuesto, o una compra puntual).' : isSav ? 'Sin ahorros este mes. Añade lo que quieras apartar (p. ej. «Fondo de emergencia»).' : 'Sin gastos este mes.') : null,
       h('ul', { class: 'items' }, items.map((it) => (it.mode === 'tx' ? txItem(cat, it) : directItem(cat, it)))),
       h('button', { class: 'btn add', onclick: () => addItem(cat) }, addLabel),
+      expenseCat(cat) && items.some((it) => it.tag) ? h('button', { class: 'btn small ghost copy-tags', onclick: () => copyTagsUi(cat, label) }, 'Copiar estos iconos a los demás meses') : null,
     ) : null,
   );
+}
+
+async function copyTagsUi(cat, label) {
+  const others = Object.keys(app.state.months).filter((k) => k !== app.key).length;
+  const ok = await choose({
+    title: 'Copiar iconos a los demás meses',
+    message: [`Los iconos de ${label.toLowerCase()} de ${keyLabel(app.key)} se pondrán en los mismos gastos de los otros meses${others ? ` (${others} mes${others > 1 ? 'es' : ''} guardado${others > 1 ? 's' : ''})` : ''} y en los meses nuevos.`, 'Los importes no cambian. Si un gasto ya tenía otro icono en otro mes, se reemplaza por este.'],
+    buttons: [{ label: 'Copiar', value: true, class: 'primary' }, { label: 'Cancelar', value: null, class: 'ghost' }],
+  });
+  if (!ok) return;
+  ensureMonth(app.state, app.key, app.virtual);
+  let n = 0;
+  mutateState((st) => { n = copyTags(st, app.key, cat); });
+  toast(n ? `Iconos copiados a ${n} gasto${n > 1 ? 's' : ''} de otros meses` : 'Listo: los meses nuevos usarán estos iconos');
 }
 
 function paidCheck(checked, onToggle, label, fk) {
@@ -1359,7 +1374,7 @@ function viewSettings() {
       h('p', { class: 'muted small' }, 'Elimina todos los datos de este dispositivo. No se puede deshacer: descarga antes una copia.'),
       h('button', { class: 'btn danger', onclick: wipeAll }, 'Borrar todo'),
     ),
-    h('p', { class: 'muted small center' }, 'Finanzas personales · v1.15 · funciona sin conexión'),
+    h('p', { class: 'muted small center' }, 'Finanzas personales · v1.16 · funciona sin conexión'),
   );
 }
 

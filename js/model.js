@@ -194,6 +194,31 @@ export function ensureMonth(state, key, virtual) {
   return state.months[key];
 }
 
+/**
+ * Copia los iconos (tipo de gasto) de las partidas de un mes a la misma
+ * partida (misma plantilla o mismo nombre) de los demás meses guardados y a
+ * su plantilla, para los meses nuevos. Devuelve cuántas partidas cambió.
+ */
+export function copyTags(state, fromKey, cat) {
+  const from = state.months[fromKey];
+  if (!from) return 0;
+  const norm = (n) => (n || '').trim().toLowerCase();
+  const src = from[cat].filter((it) => it.tag);
+  let changed = 0;
+  for (const it of src) {
+    const t = it.tpl && (state.templates[cat] || []).find((q) => q.id === it.tpl);
+    if (t) t.tag = it.tag;
+  }
+  for (const k of Object.keys(state.months)) {
+    if (k === fromKey) continue;
+    for (const x of state.months[k][cat]) {
+      const it = (x.tpl && src.find((y) => y.tpl === x.tpl)) || src.find((y) => norm(y.name) === norm(x.name));
+      if (it && x.tag !== it.tag) { x.tag = it.tag; changed += 1; }
+    }
+  }
+  return changed;
+}
+
 export function findItem(month, cat, id) {
   return month[cat].find((i) => i.id === id) || null;
 }

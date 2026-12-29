@@ -120,6 +120,9 @@ await page.waitForTimeout(150);
 assert.equal((await page.getByRole('button', { name: 'Tipo de Renta: Hogar' }).textContent()).trim(), '🏠');
 assert.equal(await page.getByRole('button', { name: 'Tipo de Super: Súper' }).count(), 1);
 await shot('02d-gastos-iconos');
+await page.getByRole('button', { name: 'Copiar estos iconos a los demás meses' }).click();
+await dlg().getByRole('button', { name: 'Copiar', exact: true }).click();
+await page.getByText('Listo: los meses nuevos usarán estos iconos').waitFor();
 
 // 5. Bebé: partida con presupuesto y una compra puntual
 await page.getByRole('button', { name: '+ Añadir partida del bebé' }).click();
