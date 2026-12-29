@@ -86,7 +86,7 @@ Los importes aceptan `475.50`, `475,50`, `1,075.50` o `$600`.
 
 ### Iconos por tipo de gasto (v1.15)
 
-Cada gasto (fijos, bebé y generales) tiene un icono al principio de su fila: tócalo y elige el tipo (comida, súper, hogar, salud, deporte, golf, etc.). Dentro de una partida con transacciones, cada compra puede tener otro icono (si no, usa el de la partida). El icono se recuerda para los meses nuevos. En Totales (mes, año o varios meses) y en el PDF y el Excel aparece «Por tipo de gasto», que suma lo mismo que «Gastos». El botón «Sugerir tipos por nombre» clasifica de una vez los gastos sin icono.
+Cada gasto (fijos, bebé y generales) tiene un icono al principio de su fila: tócalo y elige el tipo (comida, súper, hogar, salud, deporte, golf, etc.). Dentro de una partida con transacciones, cada compra puede tener otro icono (si no, usa el de la partida). El icono se recuerda para los meses nuevos. En Ajustes → «Partidas que se repiten cada mes» puedes dejar el icono preestablecido de cada gasto base: se pone en ese gasto en todos los meses, también en los ya creados (v1.17). En Totales (mes, año o varios meses) y en el PDF y el Excel aparece «Por tipo de gasto», que suma lo mismo que «Gastos». El botón «Sugerir tipos por nombre» clasifica de una vez los gastos sin icono.
 
 ### Reglas de cálculo
 - **Presupuesto** = dinero reservado. No es gasto real, pero sí se resta del saldo libre mientras no se pase a Ahorros.

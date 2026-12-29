@@ -3,7 +3,7 @@ import { h, formSheet, pickIcon, choose, confirmDanger, infoSheet, toast, saveFi
 import { fmt, toInput, parseAmount } from './money.js';
 import {
   CATS, SAVINGS, REIMB, MONTH_NAMES, newState, monthKey, parseKey, shiftKey, keyLabel, yearKeys, newItem, newTx, newIncome,
-  viewMonth, ensureMonth, latestBefore, normalizeState, uid, newJob, newHours, jobMinutes, parseHours, fmtHours, hoursMoney, moveUnpaidHours, copyTags,
+  viewMonth, ensureMonth, latestBefore, normalizeState, uid, newJob, newHours, jobMinutes, parseHours, fmtHours, hoursMoney, moveUnpaidHours, setTemplateTag,
 } from './model.js';
 import { itemCalc, monthCalc, periodCalc, reopenBudgets, pendingReimbBefore, tagCalc, tagList } from './calc.js';
 import { TAGS, NO_TAG, tagInfo, guessTag } from './tags.js';
@@ -699,23 +699,17 @@ function categorySection(m, cat, label) {
       items.length === 0 ? h('p', { class: 'empty' }, cat === 'baby' ? 'Sin partidas. Crea una (p. ej. «Pañales» con presupuesto, o una compra puntual).' : isSav ? 'Sin ahorros este mes. Añade lo que quieras apartar (p. ej. «Fondo de emergencia»).' : 'Sin gastos este mes.') : null,
       h('ul', { class: 'items' }, items.map((it) => (it.mode === 'tx' ? txItem(cat, it) : directItem(cat, it)))),
       h('button', { class: 'btn add', onclick: () => addItem(cat) }, addLabel),
-      expenseCat(cat) && items.some((it) => it.tag) ? h('button', { class: 'btn small ghost copy-tags', onclick: () => copyTagsUi(cat, label) }, 'Copiar estos iconos a los demás meses') : null,
     ) : null,
   );
 }
 
-async function copyTagsUi(cat, label) {
-  const others = Object.keys(app.state.months).filter((k) => k !== app.key).length;
-  const ok = await choose({
-    title: 'Copiar iconos a los demás meses',
-    message: [`Los iconos de ${label.toLowerCase()} de ${keyLabel(app.key)} se pondrán en los mismos gastos de los otros meses${others ? ` (${others} mes${others > 1 ? 'es' : ''} guardado${others > 1 ? 's' : ''})` : ''} y en los meses nuevos.`, 'Los importes no cambian. Si un gasto ya tenía otro icono en otro mes, se reemplaza por este.'],
-    buttons: [{ label: 'Copiar', value: true, class: 'primary' }, { label: 'Cancelar', value: null, class: 'ghost' }],
-  });
-  if (!ok) return;
-  ensureMonth(app.state, app.key, app.virtual);
+/** Icono preestablecido de una partida recurrente (Ajustes). */
+async function pickTemplateTag(cat, t) {
+  const k = await pickIcon({ title: `Icono de ${t.name} (todos los meses)`, options: [...TAGS, NO_TAG], value: t.tag || '' });
+  if (k === null || k === (t.tag || '')) return;
   let n = 0;
-  mutateState((st) => { n = copyTags(st, app.key, cat); });
-  toast(n ? `Iconos copiados a ${n} gasto${n > 1 ? 's' : ''} de otros meses` : 'Listo: los meses nuevos usarán estos iconos');
+  mutateState((st) => { n = setTemplateTag(st, cat, t.id, k); });
+  toast(k ? `${tagInfo(k).icon} ${t.name}: icono puesto en todos los meses` : `${t.name}: sin icono`);
 }
 
 function paidCheck(checked, onToggle, label, fk) {
@@ -737,7 +731,7 @@ const expenseCat = (cat) => cat === 'fixed' || cat === 'baby' || cat === 'genera
 function tagBtn(cat, it) {
   if (!expenseCat(cat)) return null;
   const info = tagInfo(it.tag);
-  return h('button', { class: 'tag-btn' + (it.tag ? '' : ' empty'), 'aria-label': `Tipo de ${it.name}: ${it.tag ? info.label : 'sin elegir'}`, title: info.label,
+  return h('button', { class: 'tag-btn' + (it.tag ? '' : ' no-tag'), 'aria-label': `Tipo de ${it.name}: ${it.tag ? info.label : 'sin elegir'}`, title: info.label,
     onclick: async (e) => {
       e.stopPropagation();
       const k = await pickIcon({ title: `Tipo de gasto · ${it.name}`, options: [...TAGS, NO_TAG], value: it.tag || '' });
@@ -1321,7 +1315,9 @@ function viewSettings() {
   const tplList = (kind, title) => h('div', { class: 'tpl-group' },
     h('h3', null, title),
     st.templates[kind].length === 0 ? h('p', { class: 'muted small' }, 'Ninguna.') : null,
-    h('ul', { class: 'rows' }, st.templates[kind].map((t) => h('li', null, h('button', { class: 'row-btn', onclick: () => editTemplate(kind, t) },
+    h('ul', { class: 'rows' }, st.templates[kind].map((t) => h('li', { class: expenseCat(kind) ? 'with-tag' : '' },
+      expenseCat(kind) ? h('button', { class: 'tag-btn' + (t.tag ? '' : ' no-tag'), 'aria-label': `Icono de ${t.name}: ${t.tag ? tagInfo(t.tag).label : 'sin elegir'}`, onclick: () => pickTemplateTag(kind, t) }, t.tag ? tagInfo(t.tag).icon : '＋') : null,
+      h('button', { class: 'row-btn', onclick: () => editTemplate(kind, t) },
       h('span', { class: 'row-main' }, h('span', { class: 'row-name' }, t.name),
         h('small', null, kind === 'income' ? 'ingreso' : t.mode === 'tx' ? 'presupuesto + transacciones' : 'importe directo')),
       h('span', { class: 'amount muted' }, t.mode === 'tx' ? (t.budget ? fmt(t.budget) : '') : (t.amount ? fmt(t.amount) : '')))))),
@@ -1351,6 +1347,7 @@ function viewSettings() {
     h('section', { class: 'card' },
       h('h2', null, 'Partidas que se repiten cada mes'),
       h('p', { class: 'muted small' }, 'Se usan al crear un mes nuevo. Cambiarlas no modifica los meses ya creados (para el mes actual, edítalo en Gastos o Ingresos).'),
+      h('p', { class: 'muted small' }, 'Icono: toca el icono a la izquierda de cada gasto para dejarlo preestablecido. Se pone en ese gasto en todos los meses, también en los ya creados.'),
       tplList('fixed', 'Gastos fijos'),
       tplList('baby', 'Gastos del bebé'),
       tplList('savings', 'Ahorros'),
@@ -1374,7 +1371,7 @@ function viewSettings() {
       h('p', { class: 'muted small' }, 'Elimina todos los datos de este dispositivo. No se puede deshacer: descarga antes una copia.'),
       h('button', { class: 'btn danger', onclick: wipeAll }, 'Borrar todo'),
     ),
-    h('p', { class: 'muted small center' }, 'Finanzas personales · v1.16 · funciona sin conexión'),
+    h('p', { class: 'muted small center' }, 'Finanzas personales · v1.17 · funciona sin conexión'),
   );
 }
 

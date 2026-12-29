@@ -392,8 +392,8 @@ pre.invite { white-space: pre-wrap; word-break: break-all; font-size: .85rem; ba
 .lock-pass-row input { flex: 1; min-width: 0; }
 .lock .bio-btn { flex: 0 0 auto; width: 52px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--accent); }
 /* Tipos de gasto (iconos) */
-.tag-btn { flex: none; width: 40px; height: 40px; display: grid; place-items: center; font-size: 1.35rem; line-height: 1; border-radius: 12px; border: 1px solid var(--line); background: var(--card2, rgba(127,127,127,.08)); padding: 0; }
-.tag-btn.empty { font-size: 1.1rem; color: var(--muted); border-style: dashed; background: none; }
+.tag-btn { flex: 0 0 40px; box-sizing: border-box; width: 40px; min-width: 40px; max-width: 40px; height: 40px; overflow: hidden; display: grid; place-items: center; font-size: 1.35rem; line-height: 1; border-radius: 12px; border: 1px solid var(--line); background: var(--card2, rgba(127,127,127,.08)); padding: 0; }
+.tag-btn.no-tag { font-size: 1.1rem; color: var(--muted); border-style: dashed; background: none; }
 .tx-top { display: flex; align-items: center; gap: 8px; }
 .tx-top .tx-head { flex: 1; min-width: 0; width: auto; }
 .tag-ico { margin-right: 6px; }
@@ -408,3 +408,5 @@ pre.invite { white-space: pre-wrap; word-break: break-all; font-size: .85rem; ba
 .tag-big { font-size: 1.5rem; width: 36px; text-align: center; flex: none; }
 .tag-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .bar.dim i { opacity: .45; }
+.rows li.with-tag { display: flex; align-items: center; gap: 10px; }
+.rows li.with-tag .row-btn { flex: 1; min-width: 0; }

@@ -58,24 +58,20 @@ test('Sugerencias por nombre', () => {
   assert.equal(tagKey('__proto__'), '');
 });
 
-test('Copiar iconos de un mes a los demás y a las plantillas', async () => {
-  const { copyTags } = await import('../js/model.js');
+test('Icono preestablecido de una partida recurrente: plantilla y todos los meses', async () => {
+  const { setTemplateTag } = await import('../js/model.js');
   const s = newState();
   const oct = ensureMonth(s, '2026-10');
   const nov = ensureMonth(s, '2026-11');
-  nov.fixed.push(newItem({ name: 'Gimnasio' }));
-  oct.fixed.push(newItem({ name: 'gimnasio ' }));
-  const dic = ensureMonth(s, '2026-12');
-  dic.fixed.find((i) => i.name === 'Renta').tag = 'hogar';
-  dic.fixed.find((i) => i.name === 'Super').tag = 'super';
-  dic.fixed.push(newItem({ name: 'Gimnasio', tag: 'deporte' }));
-  oct.fixed.find((i) => i.name === 'Super').tag = 'comida';
-  const n = copyTags(s, '2026-12', 'fixed');
-  assert.equal(n, 6); // Renta, Super y Gimnasio en octubre y noviembre
-  assert.equal(oct.fixed.find((i) => i.name === 'Super').tag, 'super');
+  const renta = s.templates.fixed.find((t) => t.name === 'Renta');
+  oct.fixed.find((i) => i.name === 'Renta').tag = 'otros';
+  nov.general.push(newItem({ name: 'Renta' })); // otra categoría: no cambia
+  const n = setTemplateTag(s, 'fixed', renta.id, 'hogar');
+  assert.equal(n, 2);
+  assert.equal(renta.tag, 'hogar');
+  assert.equal(oct.fixed.find((i) => i.name === 'Renta').tag, 'hogar');
   assert.equal(nov.fixed.find((i) => i.name === 'Renta').tag, 'hogar');
-  assert.equal(oct.fixed.find((i) => i.name.trim() === 'gimnasio').tag, 'deporte');
-  assert.equal(nov.fixed.find((i) => i.name === 'Luz').tag, '');
-  assert.equal(s.templates.fixed.find((t) => t.name === 'Renta').tag, 'hogar');
-  assert.equal(buildMonth(s, '2027-01').fixed.find((i) => i.name === 'Super').tag, 'super');
+  assert.equal(nov.general[0].tag, '');
+  assert.equal(oct.fixed.find((i) => i.name === 'Luz').tag, '');
+  assert.equal(buildMonth(s, '2027-01').fixed.find((i) => i.name === 'Renta').tag, 'hogar');
 });

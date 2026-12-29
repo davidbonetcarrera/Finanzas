@@ -120,9 +120,6 @@ await page.waitForTimeout(150);
 assert.equal((await page.getByRole('button', { name: 'Tipo de Renta: Hogar' }).textContent()).trim(), '🏠');
 assert.equal(await page.getByRole('button', { name: 'Tipo de Super: Súper' }).count(), 1);
 await shot('02d-gastos-iconos');
-await page.getByRole('button', { name: 'Copiar estos iconos a los demás meses' }).click();
-await dlg().getByRole('button', { name: 'Copiar', exact: true }).click();
-await page.getByText('Listo: los meses nuevos usarán estos iconos').waitFor();
 
 // 5. Bebé: partida con presupuesto y una compra puntual
 await page.getByRole('button', { name: '+ Añadir partida del bebé' }).click();
@@ -287,6 +284,12 @@ assert.ok(!stored.includes('Salario') && !stored.includes('Pañales'), 'IndexedD
 await page.getByLabel('Contraseña').fill(PASS);
 await page.getByRole('button', { name: 'Desbloquear' }).click();
 await page.getByRole('button', { name: 'Ajustes' }).click();
+// iconos preestablecidos de las partidas que se repiten
+assert.equal(await page.getByRole('button', { name: 'Icono de Renta: Hogar' }).count(), 1, 'el icono puesto en Gastos queda en la plantilla');
+await page.getByRole('button', { name: 'Icono de Luz: sin elegir' }).click();
+await dlg().getByRole('button', { name: 'Servicios' }).click();
+await page.getByText('Luz: icono puesto en todos los meses').waitFor();
+assert.equal(await page.getByRole('button', { name: 'Icono de Luz: Servicios' }).count(), 1);
 await shot('08-ajustes');
 const backup = await dl('Descargar copia cifrada');
 const backupText = await readFile(backup, 'utf8');
