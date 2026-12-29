@@ -765,12 +765,6 @@ function paidCheck(checked, onToggle, label, fk) {
 }
 
 // --- Tipos de gasto (iconos) ---
-const tagIcon = (tag, cls = 'tag-ico') => (tag ? h('span', { class: cls, title: tagInfo(tag).label, 'aria-label': tagInfo(tag).label }, tagInfo(tag).icon) : null);
-function tagField(value, forTx = false) {
-  const opts = forTx ? [{ key: '', icon: '↩️', label: 'Igual que la partida' }, ...TAGS] : [...TAGS, NO_TAG];
-  return { name: 'tag', label: forTx ? 'Tipo de gasto' : 'Tipo de gasto (icono)', type: 'icons', value: value || '', options: opts,
-    hint: forTx ? 'Sólo si esta compra es de otro tipo que la partida.' : 'Sirve para ver el resumen por tipo en Totales.' };
-}
 const expenseCat = (cat) => cat === 'fixed' || cat === 'baby' || cat === 'general';
 
 /** Botón con el icono al principio de cada gasto: un toque para elegir el tipo. */
@@ -931,7 +925,7 @@ function txItem(cat, it) {
         paidCheck(t.paid, (val) => mutate((mm) => { const x = mm[cat].find((i) => i.id === it.id); const tt = x && x.tx.find((q) => q.id === t.id); if (tt) tt.paid = val; }), 'Transacción pagada', 'tp-' + t.id),
         h('button', { class: 'tx-row', onclick: () => editTx(cat, it, t) },
           h('span', { class: 'tx-date' }, t.date ? shortDate(t.date) : '—'),
-          h('span', { class: 'tx-desc' }, t.tag && t.tag !== it.tag ? tagIcon(t.tag) : null, t.desc || (t.paid ? 'Pagado' : 'Pendiente')),
+          h('span', { class: 'tx-desc' }, t.desc || (t.paid ? 'Pagado' : 'Pendiente')),
           h('span', { class: 'amount' }, fmt(t.amount)))))),
       h('div', { class: 'tx-actions' },
         h('button', { class: 'btn small primary', onclick: () => editTx(cat, it, null) }, '+ Transacción'),
@@ -946,7 +940,6 @@ async function editTx(cat, it, t) {
   const v = await formSheet({
     title: t ? `Editar · ${it.name}` : `Nueva transacción · ${it.name}`,
     fields: [
-      expenseCat(cat) ? tagField(t ? t.tag : '', true) : null,
       { name: 'amount', label: 'Importe real', type: 'amount', value: t ? t.amount : 0, autofocus: !t },
       { name: 'date', label: 'Fecha', type: 'date', value: t ? t.date : defaultDate() },
       { name: 'desc', label: 'Descripción (opcional)', type: 'text', value: t ? t.desc : '', placeholder: 'Compra semanal, recarga…' },
@@ -966,7 +959,7 @@ async function editTx(cat, it, t) {
     if (!x) return;
     let target = t ? x.tx.find((q) => q.id === t.id) : null;
     if (!target) { target = newTx(); x.tx.push(target); }
-    Object.assign(target, { amount: v.amount, date: v.date, desc: v.desc, paid: v.paid, tag: v.tag && v.tag !== x.tag ? v.tag : '' });
+    Object.assign(target, { amount: v.amount, date: v.date, desc: v.desc, paid: v.paid, tag: '' });
   });
   app.open.add('tx-' + it.id);
 }
@@ -977,7 +970,6 @@ async function addItem(cat) {
   const v = await formSheet({
     title: cat === 'fixed' ? 'Nuevo gasto fijo' : cat === 'baby' ? 'Nueva partida del bebé' : isSav ? 'Nuevo ahorro' : 'Nuevo gasto general',
     fields: [
-      expenseCat(cat) ? tagField('') : null,
       { name: 'name', label: 'Nombre', type: 'text', required: true, autofocus: true, placeholder: cat === 'baby' ? 'Pañales, pediatra, cuna…' : isSav ? 'Fondo de emergencia, vacaciones…' : isGeneral ? 'Cena, ropa, regalo…' : 'Gimnasio, agua…' },
       { name: 'mode', label: 'Tipo', type: 'select', value: 'direct', options: [['direct', 'Importe directo (un solo importe)'], ['tx', isSav ? 'Meta + aportaciones' : 'Presupuesto + transacciones']] },
       { name: 'amount', label: isGeneral ? 'Importe real' : 'Importe del mes', type: 'amount', value: 0, show: (x) => x.mode !== 'tx' },
@@ -990,7 +982,7 @@ async function addItem(cat) {
   });
   if (!v || v === 'delete') return;
   mutate((mm) => {
-    const it = newItem({ name: v.name, mode: v.mode, amount: v.mode === 'tx' ? 0 : v.amount, budget: v.mode === 'tx' ? v.budget : 0, paid: v.mode === 'tx' ? false : v.paid, date: v.date || '', tag: v.tag || '' });
+    const it = newItem({ name: v.name, mode: v.mode, amount: v.mode === 'tx' ? 0 : v.amount, budget: v.mode === 'tx' ? v.budget : 0, paid: v.mode === 'tx' ? false : v.paid, date: v.date || '' });
     if (v.recurring) {
       const t = { id: uid(), name: v.name, mode: v.mode, amount: it.amount, budget: it.budget, tag: it.tag };
       app.state.templates[cat].push(t);
@@ -1007,7 +999,6 @@ async function editItem(cat, it) {
   const v = await formSheet({
     title: `Opciones · ${it.name}`,
     fields: [
-      expenseCat(cat) ? tagField(it.tag) : null,
       { name: 'name', label: 'Nombre', type: 'text', value: it.name, required: true },
       { name: 'mode', label: 'Tipo', type: 'select', value: it.mode, options: [['direct', 'Importe directo'], ['tx', 'Presupuesto + transacciones']] },
       { name: 'amount', label: 'Importe', type: 'amount', value: it.amount, show: (x) => x.mode !== 'tx' },
@@ -1041,7 +1032,6 @@ async function editItem(cat, it) {
     const x = mm[cat].find((i) => i.id === it.id);
     if (!x) return;
     Object.assign(x, { name: v.name, mode: v.mode, date: v.date, notes: v.notes });
-    if (expenseCat(cat)) x.tag = v.tag || '';
     if (v.mode === 'tx') x.budget = v.budget; else { x.amount = v.amount; x.paid = v.paid; }
     if (cat === 'general') return;
     const tpls = app.state.templates[cat];
@@ -1485,7 +1475,7 @@ function viewSettings() {
       h('p', { class: 'muted small' }, 'Elimina todos los datos de este dispositivo. No se puede deshacer: descarga antes una copia.'),
       h('button', { class: 'btn danger', onclick: wipeAll }, 'Borrar todo'),
     ),
-    h('p', { class: 'muted small center' }, 'Finanzas personales · v1.20 · funciona sin conexión'),
+    h('p', { class: 'muted small center' }, 'Finanzas personales · v1.21 · funciona sin conexión'),
   );
 }
 

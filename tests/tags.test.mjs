@@ -13,14 +13,14 @@ test('Por tipo de gasto suma lo mismo que «Gastos» (presupuesto incluido)', ()
   const renta = m.fixed.find((i) => i.name === 'Renta'); renta.amount = 100000; renta.tag = 'hogar';
   m.general.push(newItem({ name: 'Golf', amount: 8000, tag: 'golf' }), newItem({ name: 'Varios', amount: 1000 }));
   const by = tagCalc(m);
-  assert.deepEqual(by.super, { committed: 55000, real: 20000 }); // 200 gastado + 350 por gastar
-  assert.deepEqual(by.comida, { committed: 5000, real: 5000 });
+  assert.deepEqual(by.super, { committed: 60000, real: 25000 }); // las compras van con el icono de la partida
+  assert.equal(by.comida, undefined);
   assert.equal(by[''].committed, 1000);
   const sum = Object.values(by).reduce((a, e) => a + e.committed, 0);
   assert.equal(sum, monthCalc(m).committed);
   // Finalizar: el sobrante deja de contar
   sup.done = true;
-  assert.equal(tagCalc(m).super.committed, 20000);
+  assert.equal(tagCalc(m).super.committed, 25000);
   // lista ordenada, «sin tipo» al final
   const l = tagList(tagCalc(m));
   assert.equal(l[0].tag, 'hogar');

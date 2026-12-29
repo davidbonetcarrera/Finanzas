@@ -91,7 +91,7 @@ export function monthCalc(month) {
 
 /**
  * Gasto por tipo (icono) de un mes. Suma lo mismo que «Gastos»: importes
- * directos, transacciones (con su tipo o el de su partida) y el presupuesto
+ * directos, transacciones (con el tipo de su partida) y el presupuesto
  * aún por gastar de partidas no finalizadas (con el tipo de la partida).
  * Devuelve { [tag]: { committed, real } } ('' = sin tipo).
  */
@@ -106,7 +106,7 @@ export function tagCalc(month, into = {}) {
     for (const it of month[key]) {
       const tag = it.tag || '';
       if (it.mode !== 'tx') { if (it.amount) add(tag, it.amount, it.amount); continue; }
-      for (const t of it.tx) if (t.amount) add(t.tag || tag, t.amount, t.amount);
+      for (const t of it.tx) if (t.amount) add(tag, t.amount, t.amount); // las compras van con el icono de su partida
       const c = itemCalc(it);
       if (!closed && c.reserved) add(tag, c.reserved, 0);
     }

@@ -159,7 +159,7 @@ export function workbookSheets(state, keys, now = new Date()) {
   // --- Transacciones ---
   const tx = [['Mes', 'Categoría', 'Tipo de gasto', 'Partida', 'Fecha', 'Descripción', 'Importe', 'Pagado']];
   for (const m of r.months) for (const cat of [...m.cats, m.savings]) for (const it of cat.items) for (const x of it.tx) {
-    const tg = cat.key === 'savings' ? '' : (x.tag || it.tag || '');
+    const tg = cat.key === 'savings' ? '' : (it.tag || '');
     tx.push([m.key, cat.label, tg ? tagInfo(tg).label : '', it.name, x.date, x.desc, M(x.amount), x.paid ? 'Sí' : 'No']);
   }
   sheets.push({ name: 'Transacciones', rows: tx, header: 0, filter: true, widths: [10, 18, 18, 20, 12, 30, 14, 9] });
