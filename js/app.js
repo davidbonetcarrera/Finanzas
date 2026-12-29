@@ -503,7 +503,7 @@ function viewIncomes(m, c) {
         )))),
       h('button', { class: 'btn add', onclick: () => editIncome(null) }, '+ Añadir ingreso'),
     ),
-    app.state.settings.showHours !== false ? hoursSection(m) : null,
+    app.state.templates.hoursOff ? h('button', { class: 'btn add', onclick: () => setHours(true) }, '+ Añadir sección Horas') : hoursSection(m),
   );
 }
 
@@ -527,7 +527,22 @@ function hoursSection(m) {
     jobs.length > 1 ? h('p', { class: 'hours-total' }, h('span', null, `Total: ${fmtHours(totalMin)}`), totalMoney ? h('b', null, fmt(totalMoney)) : null) : null,
     totalMin ? h('p', { class: 'hours-total' }, h('span', { class: 'pos' }, `Cobrado: ${fmt(paidMoney)}`), h('b', { class: unpaidMin ? 'warn' : '' }, `Por cobrar: ${fmt(unpaidMoney)}`)) : null,
     h('button', { class: 'btn add', onclick: () => editJob(null) }, '+ Añadir empresa'),
+    h('button', { class: 'btn small ghost danger-text', onclick: () => setHours(false) }, 'Quitar sección Horas'),
   );
+}
+
+/** Quitar o volver a poner la sección «Horas» en todos los meses de este perfil. */
+async function setHours(on) {
+  if (!on) {
+    const ok = await choose({
+      title: '¿Quitar la sección Horas?',
+      message: ['Desaparece de Ingresos en todos los meses de este perfil. Las horas que ya anotaste no se borran: si vuelves a añadir la sección, aparecen otra vez.', 'Puedes volver a añadirla con «+ Añadir sección Horas» al final de Ingresos.'],
+      buttons: [{ label: 'Quitar sección', value: true, class: 'danger' }, { label: 'Cancelar', value: null, class: 'ghost' }],
+    });
+    if (!ok) return;
+  }
+  mutateState((st) => { if (on) delete st.templates.hoursOff; else st.templates.hoursOff = true; });
+  toast(on ? 'Sección Horas añadida' : 'Sección Horas quitada');
 }
 
 function jobItem(j) {
@@ -1457,13 +1472,9 @@ function viewSettings() {
         h('span', null, 'Copiar importes y presupuestos del mes anterior al crear un mes', h('small', null, 'Los pagos y las transacciones nunca se copian.'))),
     ),
     h('section', { class: 'card' },
-      h('h2', null, 'Apariencia y secciones'),
+      h('h2', null, 'Apariencia'),
       h('div', { class: 'segmented' }, [['dark', 'Tierra oscuro'], ['light', 'Arena claro']].map(([id, lab]) =>
         h('button', { class: st.settings.theme === id ? 'active' : '', onclick: () => { mutateState((s) => { s.settings.theme = id; }); applyTheme(id); } }, lab))),
-      h('label', { class: 'form-check' },
-        h('input', { type: 'checkbox', checked: st.settings.showHours !== false, onchange: (e) => mutateState((s) => { s.settings.showHours = e.target.checked; }) }),
-        h('span', { class: 'box', 'aria-hidden': 'true' }),
-        h('span', null, 'Mostrar la sección «Horas» en Ingresos', h('small', null, 'Si lo quitas, las horas ya anotadas no se borran: vuelven a aparecer al activarlo.'))),
     ),
     h('section', { class: 'card' },
       h('h2', null, 'Instalar en el móvil'),
@@ -1474,7 +1485,7 @@ function viewSettings() {
       h('p', { class: 'muted small' }, 'Elimina todos los datos de este dispositivo. No se puede deshacer: descarga antes una copia.'),
       h('button', { class: 'btn danger', onclick: wipeAll }, 'Borrar todo'),
     ),
-    h('p', { class: 'muted small center' }, 'Finanzas personales · v1.19 · funciona sin conexión'),
+    h('p', { class: 'muted small center' }, 'Finanzas personales · v1.20 · funciona sin conexión'),
   );
 }
 

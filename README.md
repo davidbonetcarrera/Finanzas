@@ -84,9 +84,9 @@ Los importes aceptan `475.50`, `475,50`, `1,075.50` o `$600`.
 - **El presupuesto cuenta como gasto:** una partida con presupuesto (p. ej. Super $600) cuenta los $600 como gasto en todas partes (barra de arriba, total de la categoría, Totales e informes) desde el principio del mes, con «gastado $X» en pequeño. Si te pasas, cuenta lo gastado de verdad.
 - **Finalizar una partida:** cuando termines, por ejemplo, el súper del mes, ábrelo en Gastos y toca **«Finalizar»**. Desde ese momento sólo cuenta lo gastado de verdad: si sobró presupuesto, **ese dinero vuelve al saldo libre**; si te pasaste, el exceso ya estaba restado. Se puede deshacer con «Reabrir». (Los meses que se cerraron con la versión anterior, pasando el sobrante a Ahorros, se pueden reabrir desde Totales.)
 
-### Sección Horas opcional (v1.19)
+### Sección Horas opcional (v1.20)
 
-Ajustes → «Apariencia y secciones» → «Mostrar la sección «Horas» en Ingresos». Al quitarla no se borra nada.
+En Ingresos, al final de la sección Horas, «Quitar sección Horas» la quita de todos los meses de ese perfil (las horas anotadas no se borran). «+ Añadir sección Horas» la vuelve a poner.
 
 ### Perfiles (v1.18)
 

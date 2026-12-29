@@ -423,3 +423,4 @@ pre.invite { white-space: pre-wrap; word-break: break-all; font-size: .85rem; ba
 .profile-main b { font-size: 1.05rem; }
 .profile-main small { color: var(--muted); }
 .profile-btn { font-size: 1.25rem; }
+.hours .danger-text { color: var(--neg); align-self: center; margin-top: 6px; display: block; margin-left: auto; margin-right: auto; }

@@ -88,16 +88,16 @@ assert.equal(await page.locator('.profile-btn').count(), 0);
 await page.getByRole('button', { name: 'Gastos', exact: true }).click();
 assert.equal(await strip('Gastos'), '$12,345.67');
 
-// sección de horas opcional
+// sección de horas: quitar y volver a añadir (por perfil)
 await page.getByRole('button', { name: 'Ingresos', exact: true }).click();
 assert.equal(await page.getByRole('button', { name: '+ Añadir empresa' }).count(), 1);
-await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
-await page.locator('.form-check', { hasText: 'Mostrar la sección «Horas»' }).click();
-await page.getByRole('button', { name: 'Ingresos', exact: true }).click();
-assert.equal(await page.getByRole('button', { name: '+ Añadir empresa' }).count(), 0, 'horas ocultas');
-await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
-await page.locator('.form-check', { hasText: 'Mostrar la sección «Horas»' }).click();
-await page.getByRole('button', { name: 'Ingresos', exact: true }).click();
+await page.getByRole('button', { name: 'Quitar sección Horas' }).click();
+await dlg().getByRole('button', { name: 'Quitar sección' }).click();
+await page.getByRole('button', { name: '+ Añadir sección Horas' }).waitFor();
+assert.equal(await page.getByRole('button', { name: '+ Añadir empresa' }).count(), 0, 'horas quitadas');
+await page.locator('.month-nav').getByRole('button', { name: 'Mes siguiente' }).click();
+assert.equal(await page.getByRole('button', { name: '+ Añadir empresa' }).count(), 0, 'también en otros meses');
+await page.getByRole('button', { name: '+ Añadir sección Horas' }).click();
 assert.equal(await page.getByRole('button', { name: '+ Añadir empresa' }).count(), 1);
 
 assert.deepEqual(errors, []);

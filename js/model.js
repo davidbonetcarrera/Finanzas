@@ -37,7 +37,7 @@ export function uid() {
 export function newState() {
   return {
     v: SCHEMA_VERSION,
-    settings: { autoLockMin: 5, theme: 'dark', carryAmounts: true, showHours: true },
+    settings: { autoLockMin: 5, theme: 'dark', carryAmounts: true },
     meta: { created: Date.now(), lastBackup: null },
     templates: {
       income: [],
@@ -274,7 +274,6 @@ export function normalizeState(raw) {
   s.settings.autoLockMin = [1, 2, 5, 10, 15, 30].includes(set.autoLockMin) ? set.autoLockMin : 5;
   s.settings.theme = set.theme === 'light' ? 'light' : 'dark';
   s.settings.carryAmounts = set.carryAmounts !== false;
-  s.settings.showHours = set.showHours !== false;
   const oldRate = Math.max(0, cents(set.hourRate)); // v1.6
   const meta = raw.meta || {};
   s.meta.created = Number.isFinite(meta.created) ? meta.created : Date.now();
@@ -283,6 +282,8 @@ export function normalizeState(raw) {
   s.templates.fixed = arr(raw.templates.fixed, 200).map((t) => normTpl(t));
   s.templates.baby = arr(raw.templates.baby, 200).map((t) => normTpl(t));
   s.templates.savings = arr(raw.templates.savings, 200).map((t) => normTpl(t));
+  // Sección «Horas» quitada de este perfil (las horas guardadas se conservan)
+  if (raw.templates.hoursOff === true) s.templates.hoursOff = true;
   s.templates.jobs = arr(raw.templates.jobs, 100).map((t) => { t = t || {}; return { id: id(t.id), name: str(t.name, 80), rate: Math.max(0, cents(t.rate)) }; });
   // Código del hogar para la sincronización (sólo en este dispositivo; no se sincroniza)
   if (raw.sync && typeof raw.sync.code === 'string' && /^[A-Za-z0-9_-]{43}$/.test(raw.sync.code)) s.sync = { code: raw.sync.code };
