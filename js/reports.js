@@ -154,7 +154,7 @@ export function workbookSheets(state, keys, now = new Date()) {
       hr.push([m.key, j.name, x.date, x.desc, { v: Math.round((x.minutes / 60) * 100) / 100 }, j.rate ? M(j.rate) : null, j.rate ? M(Math.round((x.minutes * j.rate) / 60)) : null, x.paid ? 'Sí' : 'No']);
     }
   }
-  if (hr.length > 1) sheets.push({ name: 'Horas', rows: hr, header: 0, filter: true, widths: [10, 22, 12, 30, 10, 16, 14, 10] });
+  if (hr.length > 1 && state.settings.showHours !== false) sheets.push({ name: 'Horas', rows: hr, header: 0, filter: true, widths: [10, 22, 12, 30, 10, 16, 14, 10] });
 
   // --- Transacciones ---
   const tx = [['Mes', 'Categoría', 'Tipo de gasto', 'Partida', 'Fecha', 'Descripción', 'Importe', 'Pagado']];

@@ -84,6 +84,10 @@ Los importes aceptan `475.50`, `475,50`, `1,075.50` o `$600`.
 - **El presupuesto cuenta como gasto:** una partida con presupuesto (p. ej. Super $600) cuenta los $600 como gasto en todas partes (barra de arriba, total de la categoría, Totales e informes) desde el principio del mes, con «gastado $X» en pequeño. Si te pasas, cuenta lo gastado de verdad.
 - **Finalizar una partida:** cuando termines, por ejemplo, el súper del mes, ábrelo en Gastos y toca **«Finalizar»**. Desde ese momento sólo cuenta lo gastado de verdad: si sobró presupuesto, **ese dinero vuelve al saldo libre**; si te pasaste, el exceso ya estaba restado. Se puede deshacer con «Reabrir». (Los meses que se cerraron con la versión anterior, pasando el sobrante a Ahorros, se pueden reabrir desde Totales.)
 
+### Sección Horas opcional (v1.19)
+
+Ajustes → «Apariencia y secciones» → «Mostrar la sección «Horas» en Ingresos». Al quitarla no se borra nada.
+
 ### Perfiles (v1.18)
 
 Ajustes → Perfiles → «+ Nuevo perfil» crea unas finanzas separadas (p. ej. «Casa playa»), con sus propios ingresos, gastos, partidas que se repiten y meses. La contraseña, los ajustes, Face ID y «Compartir en vivo» son comunes. Con dos o más perfiles, al entrar se elige cuál ver, y el icono de arriba permite cambiar. Los informes PDF/Excel llevan el nombre del perfil. Los datos antiguos pasan solos a un perfil «Casa». Formato de datos v2: las versiones anteriores de la app no pueden leerlo, así que hay que actualizar todos los móviles que comparten.

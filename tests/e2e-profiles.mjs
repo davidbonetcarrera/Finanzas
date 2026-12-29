@@ -88,6 +88,18 @@ assert.equal(await page.locator('.profile-btn').count(), 0);
 await page.getByRole('button', { name: 'Gastos', exact: true }).click();
 assert.equal(await strip('Gastos'), '$12,345.67');
 
+// sección de horas opcional
+await page.getByRole('button', { name: 'Ingresos', exact: true }).click();
+assert.equal(await page.getByRole('button', { name: '+ Añadir empresa' }).count(), 1);
+await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
+await page.locator('.form-check', { hasText: 'Mostrar la sección «Horas»' }).click();
+await page.getByRole('button', { name: 'Ingresos', exact: true }).click();
+assert.equal(await page.getByRole('button', { name: '+ Añadir empresa' }).count(), 0, 'horas ocultas');
+await page.getByRole('button', { name: 'Ajustes', exact: true }).click();
+await page.locator('.form-check', { hasText: 'Mostrar la sección «Horas»' }).click();
+await page.getByRole('button', { name: 'Ingresos', exact: true }).click();
+assert.equal(await page.getByRole('button', { name: '+ Añadir empresa' }).count(), 1);
+
 assert.deepEqual(errors, []);
 console.log('OK perfiles e2e');
 await browser.close(); server.close();

@@ -37,7 +37,7 @@ export function uid() {
 export function newState() {
   return {
     v: SCHEMA_VERSION,
-    settings: { autoLockMin: 5, theme: 'dark', carryAmounts: true },
+    settings: { autoLockMin: 5, theme: 'dark', carryAmounts: true, showHours: true },
     meta: { created: Date.now(), lastBackup: null },
     templates: {
       income: [],
@@ -274,6 +274,7 @@ export function normalizeState(raw) {
   s.settings.autoLockMin = [1, 2, 5, 10, 15, 30].includes(set.autoLockMin) ? set.autoLockMin : 5;
   s.settings.theme = set.theme === 'light' ? 'light' : 'dark';
   s.settings.carryAmounts = set.carryAmounts !== false;
+  s.settings.showHours = set.showHours !== false;
   const oldRate = Math.max(0, cents(set.hourRate)); // v1.6
   const meta = raw.meta || {};
   s.meta.created = Number.isFinite(meta.created) ? meta.created : Date.now();

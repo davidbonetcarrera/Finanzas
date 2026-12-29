@@ -503,7 +503,7 @@ function viewIncomes(m, c) {
         )))),
       h('button', { class: 'btn add', onclick: () => editIncome(null) }, '+ Añadir ingreso'),
     ),
-    hoursSection(m),
+    app.state.settings.showHours !== false ? hoursSection(m) : null,
   );
 }
 
@@ -1457,9 +1457,13 @@ function viewSettings() {
         h('span', null, 'Copiar importes y presupuestos del mes anterior al crear un mes', h('small', null, 'Los pagos y las transacciones nunca se copian.'))),
     ),
     h('section', { class: 'card' },
-      h('h2', null, 'Apariencia'),
+      h('h2', null, 'Apariencia y secciones'),
       h('div', { class: 'segmented' }, [['dark', 'Tierra oscuro'], ['light', 'Arena claro']].map(([id, lab]) =>
         h('button', { class: st.settings.theme === id ? 'active' : '', onclick: () => { mutateState((s) => { s.settings.theme = id; }); applyTheme(id); } }, lab))),
+      h('label', { class: 'form-check' },
+        h('input', { type: 'checkbox', checked: st.settings.showHours !== false, onchange: (e) => mutateState((s) => { s.settings.showHours = e.target.checked; }) }),
+        h('span', { class: 'box', 'aria-hidden': 'true' }),
+        h('span', null, 'Mostrar la sección «Horas» en Ingresos', h('small', null, 'Si lo quitas, las horas ya anotadas no se borran: vuelven a aparecer al activarlo.'))),
     ),
     h('section', { class: 'card' },
       h('h2', null, 'Instalar en el móvil'),
@@ -1470,7 +1474,7 @@ function viewSettings() {
       h('p', { class: 'muted small' }, 'Elimina todos los datos de este dispositivo. No se puede deshacer: descarga antes una copia.'),
       h('button', { class: 'btn danger', onclick: wipeAll }, 'Borrar todo'),
     ),
-    h('p', { class: 'muted small center' }, 'Finanzas personales · v1.18 · funciona sin conexión'),
+    h('p', { class: 'muted small center' }, 'Finanzas personales · v1.19 · funciona sin conexión'),
   );
 }
 
