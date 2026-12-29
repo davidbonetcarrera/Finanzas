@@ -163,3 +163,7 @@ js/pdf.js           informe PDF
 js/charts.js        gráficos
 icons/, vendor/, tests/
 ```
+
+## Categorías de gastos (v1.22)
+
+En **Ajustes → Categorías de gastos** puedes cambiar el nombre de Gastos fijos, del bebé y generales, y crear categorías nuevas con «+ Nueva categoría». Cada perfil tiene las suyas. Las nuevas funcionan como los gastos fijos (sus partidas pueden repetirse cada mes y se configuran en «Partidas que se repiten»). Una categoría nueva sólo se puede eliminar cuando no tiene gastos en ningún mes. Totales, PDF y Excel usan los nombres y categorías que tengas.

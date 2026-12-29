@@ -424,3 +424,10 @@ pre.invite { white-space: pre-wrap; word-break: break-all; font-size: .85rem; ba
 .profile-main small { color: var(--muted); }
 .profile-btn { font-size: 1.25rem; }
 .hours .danger-text { color: var(--neg); align-self: center; margin-top: 6px; display: block; margin-left: auto; margin-right: auto; }
+
+/* Categorías de gastos personalizadas (v1.22) */
+:root { --c-x1: #9fb7a8; --c-x2: #b9a3c9; --c-x3: #e0a98b; --c-x4: #8fb3c9; --c-x5: #c9b86a; --c-x6: #c98fa6; }
+.cat-custom .cat-head { border-left: 4px solid var(--cc, var(--c-x1)); }
+.c-x1 { --cc: var(--c-x1); } .c-x2 { --cc: var(--c-x2); } .c-x3 { --cc: var(--c-x3); } .c-x4 { --cc: var(--c-x4); } .c-x5 { --cc: var(--c-x5); } .c-x6 { --cc: var(--c-x6); }
+.chart .c-x1, .chart .c-x2, .chart .c-x3, .chart .c-x4, .chart .c-x5, .chart .c-x6 { fill: var(--cc); }
+.sw.c-x1, .sw.c-x2, .sw.c-x3, .sw.c-x4, .sw.c-x5, .sw.c-x6 { background: var(--cc); }

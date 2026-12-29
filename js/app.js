@@ -2,7 +2,7 @@
 import { h, formSheet, pickIcon, choose, confirmDanger, infoSheet, toast, saveFile, pickFile, todayISO, shortDate, s as svg } from './dom.js';
 import { fmt, toInput, parseAmount } from './money.js';
 import {
-  CATS, SAVINGS, REIMB, MONTH_NAMES, newState, monthKey, parseKey, shiftKey, keyLabel, yearKeys, newItem, newTx, newIncome,
+  catList, isCustomCat, newCatId, recurringCat, SAVINGS, REIMB, MONTH_NAMES, newState, monthKey, parseKey, shiftKey, keyLabel, yearKeys, newItem, newTx, newIncome,
   viewMonth, ensureMonth, latestBefore, normalizeState, normalizeRoot, newRoot, newProfile, viewOf, PROFILE_ICONS, uid, newJob, newHours, jobMinutes, parseHours, fmtHours, hoursMoney, moveUnpaidHours, setTemplateTag,
 } from './model.js';
 import { itemCalc, monthCalc, periodCalc, reopenBudgets, pendingReimbBefore, tagCalc, tagList } from './calc.js';
@@ -27,7 +27,8 @@ const app = {
   key: monthKey(now.getFullYear(), now.getMonth() + 1),
   tab: 'gastos',
   virtual: new Map(),
-  open: new Set(['fixed', 'baby', 'general', 'savings', 'reimb']),
+  open: new Set(['reimb']),
+  collapsed: new Set(), // categorías plegadas (por defecto todas abiertas)
   totalsMode: 'month',
   totalsYear: now.getFullYear(),
   range: new Set(),
@@ -479,7 +480,7 @@ function newMonthBanner() {
       ? `Mes nuevo: se han copiado los importes y presupuestos habituales de ${keyLabel(prev.key)} (sin pagos ni transacciones). No se guarda nada hasta que hagas un cambio.`
       : 'Mes nuevo creado a partir de tu plantilla. No se guarda nada hasta que hagas un cambio.'),
     carried ? h('button', { class: 'btn small ghost', onclick: () => mutate((mm) => {
-      for (const cat of ['fixed', 'baby', 'savings']) for (const it of mm[cat]) { it.amount = 0; it.budget = 0; }
+      for (const cat of [...cats().map((c) => c.key).filter(recurringCat), 'savings']) for (const it of mm[cat] || []) { it.amount = 0; it.budget = 0; }
       for (const i of mm.incomes) i.amount = 0;
       toast('Importes del mes en blanco');
     }) }, 'Empezar con importes en blanco') : null,
@@ -718,22 +719,23 @@ function removeTemplate(kind, id) {
 function viewExpenses(m) {
   return h('div', { class: 'stack' },
     newMonthBanner(),
-    CATS.map(({ key, label }) => categorySection(m, key, label)),
+    cats().map(({ key, label }) => categorySection(m, key, label)),
     categorySection(m, SAVINGS.key, SAVINGS.label),
     reimbSection(m),
   );
 }
 
 function categorySection(m, cat, label) {
-  const items = m[cat];
-  const isOpen = app.open.has(cat);
+  const items = m[cat] || [];
+  const isOpen = !app.collapsed.has(cat);
   let real = 0, pending = 0, budget = 0;
   let shown = 0;
   for (const it of items) { const c = itemCalc(it); real += c.real; pending += c.pending; if (c.hasBudget) budget += c.budget; shown += (cat === 'savings' || closedMonth()) ? c.real : c.committed; }
   const isSav = cat === 'savings';
-  const addLabel = cat === 'fixed' ? '+ Añadir gasto fijo' : cat === 'baby' ? '+ Añadir partida del bebé' : isSav ? '+ Añadir ahorro' : '+ Añadir gasto';
-  return h('section', { class: 'card cat cat-' + cat + (isOpen ? ' open' : '') },
-    h('button', { class: 'cat-head', 'aria-expanded': String(isOpen), onclick: () => { isOpen ? app.open.delete(cat) : app.open.add(cat); render(); } },
+  const babyName = cat === 'baby' && label === 'Gastos del bebé';
+  const addLabel = cat === 'fixed' ? '+ Añadir gasto fijo' : babyName ? '+ Añadir partida del bebé' : cat === 'baby' ? `+ Añadir en ${label}` : isSav ? '+ Añadir ahorro' : isCustomCat(cat) ? `+ Añadir en ${label}` : '+ Añadir gasto';
+  return h('section', { class: 'card cat cat-' + cat + (isCustomCat(cat) ? ' cat-custom ' + catCls(cat) : '') + (isOpen ? ' open' : '') },
+    h('button', { class: 'cat-head', 'aria-expanded': String(isOpen), onclick: () => { isOpen ? app.collapsed.add(cat) : app.collapsed.delete(cat); render(); } },
       h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'),
       h('span', { class: 'cat-title' }, label, h('small', null,
         (isSav
@@ -742,7 +744,7 @@ function categorySection(m, cat, label) {
       h('b', { class: 'cat-total' }, fmt(shown), shown !== real ? h('small', null, `gastado ${fmt(real)}`) : null),
     ),
     isOpen ? h('div', { class: 'cat-body' },
-      items.length === 0 ? h('p', { class: 'empty' }, cat === 'baby' ? 'Sin partidas. Crea una (p. ej. «Pañales» con presupuesto, o una compra puntual).' : isSav ? 'Sin ahorros este mes. Añade lo que quieras apartar (p. ej. «Fondo de emergencia»).' : 'Sin gastos este mes.') : null,
+      items.length === 0 ? h('p', { class: 'empty' }, babyName ? 'Sin partidas. Crea una (p. ej. «Pañales» con presupuesto, o una compra puntual).' : isSav ? 'Sin ahorros este mes. Añade lo que quieras apartar (p. ej. «Fondo de emergencia»).' : 'Sin gastos este mes.') : null,
       h('ul', { class: 'items' }, items.map((it) => (it.mode === 'tx' ? txItem(cat, it) : directItem(cat, it)))),
       h('button', { class: 'btn add', onclick: () => addItem(cat) }, addLabel),
     ) : null,
@@ -765,7 +767,12 @@ function paidCheck(checked, onToggle, label, fk) {
 }
 
 // --- Tipos de gasto (iconos) ---
-const expenseCat = (cat) => cat === 'fixed' || cat === 'baby' || cat === 'general';
+const expenseCat = (cat) => cat === 'fixed' || cat === 'baby' || cat === 'general' || isCustomCat(cat);
+const cats = () => catList(app.state);
+const CAT_CLS = ['c-x1', 'c-x2', 'c-x3', 'c-x4', 'c-x5', 'c-x6'];
+const catCls = (k) => (k === 'fixed' || k === 'baby' || k === 'general' ? 'c-' + k : CAT_CLS[Math.max(0, cats().findIndex((c) => c.key === k) - 3) % CAT_CLS.length]);
+const shortCat = (l) => { const x = l.replace(/^gastos\s+(del\s+|de\s+la\s+|de\s+)?/i, ''); return x.charAt(0).toUpperCase() + x.slice(1); };
+const catLabel = (cat) => (cats().find((c) => c.key === cat) || { label: 'Gastos' }).label;
 
 /** Botón con el icono al principio de cada gasto: un toque para elegir el tipo. */
 function tagBtn(cat, it) {
@@ -968,15 +975,15 @@ async function addItem(cat) {
   const isGeneral = cat === 'general';
   const isSav = cat === 'savings';
   const v = await formSheet({
-    title: cat === 'fixed' ? 'Nuevo gasto fijo' : cat === 'baby' ? 'Nueva partida del bebé' : isSav ? 'Nuevo ahorro' : 'Nuevo gasto general',
+    title: isSav ? 'Nuevo ahorro' : `Nuevo gasto · ${catLabel(cat)}`,
     fields: [
-      { name: 'name', label: 'Nombre', type: 'text', required: true, autofocus: true, placeholder: cat === 'baby' ? 'Pañales, pediatra, cuna…' : isSav ? 'Fondo de emergencia, vacaciones…' : isGeneral ? 'Cena, ropa, regalo…' : 'Gimnasio, agua…' },
+      { name: 'name', label: 'Nombre', type: 'text', required: true, autofocus: true, placeholder: cat === 'baby' && catLabel(cat) === 'Gastos del bebé' ? 'Pañales, pediatra, cuna…' : isSav ? 'Fondo de emergencia, vacaciones…' : isGeneral ? 'Cena, ropa, regalo…' : 'Gimnasio, agua…' },
       { name: 'mode', label: 'Tipo', type: 'select', value: 'direct', options: [['direct', 'Importe directo (un solo importe)'], ['tx', isSav ? 'Meta + aportaciones' : 'Presupuesto + transacciones']] },
       { name: 'amount', label: isGeneral ? 'Importe real' : 'Importe del mes', type: 'amount', value: 0, show: (x) => x.mode !== 'tx' },
       { name: 'paid', label: isSav ? 'Ya está apartado' : 'Ya está pagado', type: 'checkbox', value: false, show: (x) => x.mode !== 'tx' },
       { name: 'budget', label: isSav ? 'Meta mensual (opcional)' : 'Presupuesto mensual (opcional)', type: 'amount', value: 0, show: (x) => x.mode === 'tx', hint: isSav ? 'El ahorro del mes será la suma de las aportaciones.' : 'Es una reserva, no un gasto. El gasto real será la suma de las transacciones.' },
       isGeneral ? { name: 'date', label: 'Fecha (opcional)', type: 'date', value: defaultDate(), show: (x) => x.mode !== 'tx' } : null,
-      !isGeneral ? { name: 'recurring', label: 'Repetir en los próximos meses', type: 'checkbox', value: cat === 'fixed' || cat === 'savings', hint: 'Sólo afecta a los meses que se creen a partir de ahora.' } : null,
+      !isGeneral ? { name: 'recurring', label: 'Repetir en los próximos meses', type: 'checkbox', value: cat === 'fixed' || cat === 'savings' || isCustomCat(cat), hint: 'Sólo afecta a los meses que se creen a partir de ahora.' } : null,
     ].filter(Boolean),
     submitLabel: 'Añadir',
   });
@@ -1064,7 +1071,7 @@ function kpi(label, v, cls = '', hint = null) {
 function monthTotals(c) {
   const m = month();
   const budgeted = [];
-  for (const { key, label } of CATS) for (const it of m[key]) { const ic = itemCalc(it); if (ic.hasBudget) budgeted.push({ it, ic, label }); }
+  for (const { key, label } of cats()) for (const it of m[key] || []) { const ic = itemCalc(it); if (ic.hasBudget) budgeted.push({ it, ic, label }); }
   return h('div', { class: 'stack' },
     h('section', { class: 'card' },
       h('h2', null, `Resumen · ${keyLabel(app.key)}`),
@@ -1087,8 +1094,8 @@ function monthTotals(c) {
       h('h2', null, 'Por categoría'),
       h('table', { class: 'tbl' },
         h('thead', null, h('tr', null, h('th', null, ''), h('th', null, 'Gasto'), h('th', null, 'Pagado'), h('th', null, 'Pend.'))),
-        h('tbody', null, CATS.map(({ key, label }) => h('tr', null, h('td', null, label.replace('Gastos ', '').replace(/^\w/, (x) => x.toUpperCase())),
-          h('td', null, fmt(c.cats[key].committed)), h('td', null, fmt(c.cats[key].paid)), h('td', null, fmt(c.cats[key].pending))))),
+        h('tbody', null, cats().map(({ key, label }) => { const cc = c.cats[key] || { committed: 0, paid: 0, pending: 0 }; return h('tr', null, h('td', null, shortCat(label)),
+          h('td', null, fmt(cc.committed)), h('td', null, fmt(cc.paid)), h('td', null, fmt(cc.pending))); })),
         h('tfoot', null, h('tr', null, h('td', null, 'Total gastos'), h('td', null, fmt(c.committed)), h('td', null, fmt(c.paid)), h('td', null, fmt(c.pending))),
           h('tr', { class: 'sav-row' }, h('td', null, 'Ahorros'), h('td', null, fmt(c.savings)), h('td', null, fmt(c.savingsDone)), h('td', null, fmt(c.savingsPending))),
           c.reimb ? h('tr', { class: 'reimb-row' }, h('td', null, 'Reembolsos'), h('td', null, fmt(c.reimb)), h('td', null, fmt(c.reimbDone)), h('td', null, fmt(c.reimbPending))) : null)),
@@ -1169,7 +1176,7 @@ function tagCard(list, total, isMonth, nMonths = 0) {
 async function suggestTags() {
   const m = month();
   const found = [];
-  for (const { key } of CATS) for (const it of m[key]) { const g = !it.tag && guessTag(it.name); if (g) found.push(`${tagInfo(g).icon} ${it.name}`); }
+  for (const { key } of cats()) for (const it of m[key] || []) { const g = !it.tag && guessTag(it.name); if (g) found.push(`${tagInfo(g).icon} ${it.name}`); }
   if (!found.length) { toast('No encontré sugerencias. Elige el icono en Opciones de cada gasto.'); return; }
   const ok = await choose({
     title: 'Sugerir tipos por nombre',
@@ -1178,7 +1185,7 @@ async function suggestTags() {
   });
   if (!ok) return;
   mutate((mm) => {
-    for (const { key } of CATS) for (const it of mm[key]) {
+    for (const { key } of cats()) for (const it of mm[key] || []) {
       const g = !it.tag && guessTag(it.name);
       if (!g) continue;
       it.tag = g;
@@ -1234,9 +1241,9 @@ function periodTotals() {
       h('h2', null, 'Gasto real y ahorro por mes'),
       stackedBars(p.months.map((mm) => ({
         label: shortLbl(mm.key), marker: mm.income,
-        parts: [{ value: mm.cats.fixed.real, cls: 'c-fixed' }, { value: mm.cats.baby.real, cls: 'c-baby' }, { value: mm.cats.general.real, cls: 'c-general' }, { value: mm.reserved, cls: 'c-reserved' }, { value: mm.savings, cls: 'c-savings' }],
+        parts: [...p.cats.map((x) => ({ value: mm.cats[x.key] ? mm.cats[x.key].real : 0, cls: catCls(x.key) })), { value: mm.reserved, cls: 'c-reserved' }, { value: mm.savings, cls: 'c-savings' }],
       }))),
-      legend([['c-fixed', 'Fijos'], ['c-baby', 'Bebé'], ['c-general', 'Generales'], ['c-reserved', 'Presupuesto por gastar'], ['c-savings', 'Ahorro'], ['marker', 'Ingresos']]),
+      legend([...p.cats.map((x) => [catCls(x.key), shortCat(x.label)]), ['c-reserved', 'Presupuesto por gastar'], ['c-savings', 'Ahorro'], ['marker', 'Ingresos']]),
     ),
     h('section', { class: 'card' },
       h('h2', null, 'Evolución del saldo libre mensual'),
@@ -1254,8 +1261,8 @@ function periodTotals() {
       h('h2', null, 'Por categoría'),
       h('table', { class: 'tbl' },
         h('thead', null, h('tr', null, h('th', null, ''), h('th', null, 'Total'), h('th', null, 'Promedio/mes'), h('th', null, '%'))),
-        h('tbody', null, [['fixed', 'Fijos'], ['baby', 'Bebé'], ['general', 'Generales']].map(([k, lab]) => h('tr', null,
-          h('td', null, lab), h('td', null, fmt(t[k])), h('td', null, fmt(p.avg[k])), h('td', null, t.committed ? Math.round((t[k] / t.committed) * 100) + '%' : '—')))),
+        h('tbody', null, p.cats.map(({ key: k, label: lab }) => h('tr', null,
+          h('td', null, shortCat(lab)), h('td', null, fmt(t[k] || 0)), h('td', null, fmt(p.avg[k] || 0)), h('td', null, t.committed ? Math.round(((t[k] || 0) / t.committed) * 100) + '%' : '—')))),
         h('tfoot', null, h('tr', null, h('td', null, 'Total gastos'), h('td', null, fmt(t.committed)), h('td', null, fmt(p.avg.committed)), h('td', null, '')),
           h('tr', { class: 'sav-row' }, h('td', null, 'Ahorros'), h('td', null, fmt(t.savings)), h('td', null, fmt(p.avg.savings)), h('td', null, '')),
           t.reimb ? h('tr', { class: 'reimb-row' }, h('td', null, 'Reembolsos'), h('td', null, fmt(t.reimb)), h('td', { colspan: 2 }, t.reimbPending ? `por cobrar ${fmt(t.reimbPending)}` : 'todo cobrado')) : null)),
@@ -1412,6 +1419,69 @@ async function editProfile(p) {
   toast(`${icon} ${np.name} creado`);
 }
 
+// ---------------------------------------------------------------------------
+// CATEGORÍAS DE GASTOS (por perfil)
+
+function categoriesCard() {
+  return h('section', { class: 'card' },
+    h('h2', null, 'Categorías de gastos'),
+    h('p', { class: 'muted small' }, 'Los apartados de Gastos (fijos, bebé, generales…). Toca uno para cambiarle el nombre. Las categorías nuevas funcionan como los gastos fijos: sus partidas pueden repetirse cada mes.'),
+    h('ul', { class: 'rows' }, cats().map((c) => h('li', null, h('button', { class: 'row-btn', onclick: () => editCategory(c) },
+      h('span', { class: 'row-main' }, h('span', { class: 'row-name' }, c.label),
+        h('small', null, c.key === 'general' ? 'gastos sueltos del mes' : isCustomCat(c.key) ? 'categoría nueva' : 'se pueden repetir cada mes')),
+      h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))))),
+    h('button', { class: 'btn small ghost', onclick: () => editCategory(null) }, '+ Nueva categoría'),
+  );
+}
+
+function categoryUsage(key) {
+  let n = 0;
+  for (const m of Object.values(app.state.months)) n += (m[key] || []).length;
+  return { items: n, tpls: (app.state.templates[key] || []).length };
+}
+
+async function editCategory(c) {
+  const custom = c && isCustomCat(c.key);
+  const v = await formSheet({
+    title: c ? `Categoría · ${c.label}` : 'Nueva categoría de gastos',
+    fields: [
+      { name: 'label', label: 'Nombre', type: 'text', value: c ? c.label : '', required: true, autofocus: true, placeholder: 'Gastos del coche, mascotas, colegio…' },
+      c ? null : { type: 'note', name: 'n', label: 'Aparecerá en Gastos en todos los meses de este perfil, con sus totales en Totales, PDF y Excel.' },
+    ].filter(Boolean),
+    submitLabel: c ? 'Guardar' : 'Crear',
+    deleteLabel: custom ? 'Eliminar categoría' : null,
+  });
+  if (!v) return;
+  if (v === 'delete') {
+    const u = categoryUsage(c.key);
+    if (u.items > 0) {
+      await choose({ title: 'No se puede eliminar todavía', message: [`«${c.label}» tiene ${u.items} gasto${u.items === 1 ? '' : 's'} en tus meses. Elimínalos o muévelos primero para no perder información.`], buttons: [{ label: 'Entendido', value: null, class: 'primary' }] });
+      return;
+    }
+    if (!(await confirmDanger(`¿Eliminar «${c.label}»?`, u.tpls ? `También se quitarán sus ${u.tpls} partidas que se repiten.` : 'Dejará de aparecer en Gastos.', 'Eliminar'))) return;
+    mutateState((st) => {
+      st.templates.cats = st.templates.cats.filter((x) => x.id !== c.key);
+      delete st.templates[c.key];
+      for (const m of Object.values(st.months)) delete m[c.key];
+    });
+    toast('Categoría eliminada');
+    return;
+  }
+  const label = v.label.slice(0, 40);
+  if (c) {
+    mutateState((st) => { const x = st.templates.cats.find((q) => q.id === c.key); if (x) x.label = label; });
+    toast('Nombre cambiado');
+    return;
+  }
+  const key = newCatId();
+  mutateState((st) => {
+    st.templates.cats.push({ id: key, label });
+    st.templates[key] = [];
+    for (const m of Object.values(st.months)) m[key] = [];
+  });
+  toast(`Categoría «${label}» creada`);
+}
+
 function viewSettings() {
   const st = app.state;
   const days = st.meta.lastBackup ? Math.floor((Date.now() - st.meta.lastBackup) / 86400000) : null;
@@ -1428,6 +1498,7 @@ function viewSettings() {
 
   return h('div', { class: 'stack' },
     profilesCard(),
+    categoriesCard(),
     syncCard(st),
     h('section', { class: 'card' },
       h('h2', null, 'Seguridad'),
@@ -1452,8 +1523,7 @@ function viewSettings() {
       h('h2', null, 'Partidas que se repiten cada mes'),
       h('p', { class: 'muted small' }, 'Se usan al crear un mes nuevo. Cambiarlas no modifica los meses ya creados (para el mes actual, edítalo en Gastos o Ingresos).'),
       h('p', { class: 'muted small' }, 'Icono: toca el icono a la izquierda de cada gasto para dejarlo preestablecido. Se pone en ese gasto en todos los meses, también en los ya creados.'),
-      tplList('fixed', 'Gastos fijos'),
-      tplList('baby', 'Gastos del bebé'),
+      cats().filter((c) => recurringCat(c.key)).map((c) => tplList(c.key, c.label)),
       tplList('savings', 'Ahorros'),
       tplList('income', 'Ingresos'),
       h('label', { class: 'form-check' },
@@ -1475,7 +1545,7 @@ function viewSettings() {
       h('p', { class: 'muted small' }, 'Elimina todos los datos de este dispositivo. No se puede deshacer: descarga antes una copia.'),
       h('button', { class: 'btn danger', onclick: wipeAll }, 'Borrar todo'),
     ),
-    h('p', { class: 'muted small center' }, 'Finanzas personales · v1.21 · funciona sin conexión'),
+    h('p', { class: 'muted small center' }, 'Finanzas personales · v1.22 · funciona sin conexión'),
   );
 }
 

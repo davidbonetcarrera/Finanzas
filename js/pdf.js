@@ -62,6 +62,7 @@ export async function buildPdf(state, keys) {
     autoTable({ ...base, startY: y, ...opts, didParseCell, columnStyles: opts.columnStyles || {} });
     y = doc.lastAutoTable.finalY + 20;
   };
+  const shortCat = (l) => { const x = l.replace(/^gastos\s+(del\s+|de\s+la\s+|de\s+)?/i, ''); return x.charAt(0).toUpperCase() + x.slice(1); };
   const right = (cols) => Object.fromEntries(cols.map((i) => [i, { halign: 'right' }]));
   const tagSection = () => {
     const list = r.period.byTag;
@@ -84,9 +85,7 @@ export async function buildPdf(state, keys) {
       head: [['Concepto', 'Importe']],
       body: [
         ['Total de ingresos', money(c.income)],
-        ['Gastos fijos (con presupuesto)', money(c.cats.fixed.committed)],
-        ['Gastos del bebé (con presupuesto)', money(c.cats.baby.committed)],
-        ['Gastos generales (con presupuesto)', money(c.cats.general.committed)],
+        ...m.cats.map((x) => [`${x.label} (con presupuesto)`, money(x.calc.committed || 0)]),
         ['Gasto real total', money(c.real)],
         ['Pagado', money(c.paid)],
         ['Pendiente de pago', money(c.pending)],
@@ -167,9 +166,7 @@ export async function buildPdf(state, keys) {
       head: [['Concepto', 'Acumulado', `Promedio mensual (${r.period.monthsWithData} meses con datos)`]],
       body: [
         ['Ingresos', money(t.income), money(a.income)],
-        ['Gastos fijos (con presupuesto)', money(t.fixed), money(a.fixed)],
-        ['Gastos del bebé (con presupuesto)', money(t.baby), money(a.baby)],
-        ['Gastos generales (con presupuesto)', money(t.general), money(a.general)],
+        ...r.period.cats.map((x) => [`${x.label} (con presupuesto)`, money(t[x.key] || 0), money(a[x.key] || 0)]),
         ['Gasto real total', money(t.real), money(a.real)],
         ['Pagado', money(t.paid), money(a.paid)],
         ['Pendiente de pago', money(t.pending), money(a.pending)],
@@ -205,14 +202,15 @@ export async function buildPdf(state, keys) {
     doc.setFillColor(...C.terra); doc.rect(M + 60, base0 + 18, 8, 8, 'F'); doc.text('Gasto real', M + 72, base0 + 25);
     y = base0 + 48;
 
+    const cl = r.period.cats;
     section('Comparación mensual');
     table({
-      head: [['Mes', 'Ingresos', 'Fijos', 'Bebé', 'Generales', 'Gasto real', 'Pagado', 'Pendiente', 'Ahorro', 'Saldo libre']],
-      body: r.months.map((m) => [m.label, money(m.calc.income), money(m.calc.cats.fixed.committed), money(m.calc.cats.baby.committed), money(m.calc.cats.general.committed), money(m.calc.real), money(m.calc.paid), money(m.calc.pending), money(m.calc.savings), money(m.calc.balance)]),
-      foot: [['Total', money(t.income), money(t.fixed), money(t.baby), money(t.general), money(t.real), money(t.paid), money(t.pending), money(t.savings), money(t.balance)]],
-      columnStyles: right([1, 2, 3, 4, 5, 6, 7, 8, 9]),
+      head: [['Mes', 'Ingresos', ...cl.map((x) => shortCat(x.label)), 'Gasto real', 'Pagado', 'Pendiente', 'Ahorro', 'Saldo libre']],
+      body: r.months.map((m) => [m.label, money(m.calc.income), ...cl.map((x) => money(m.calc.cats[x.key] ? m.calc.cats[x.key].committed : 0)), money(m.calc.real), money(m.calc.paid), money(m.calc.pending), money(m.calc.savings), money(m.calc.balance)]),
+      foot: [['Total', money(t.income), ...cl.map((x) => money(t[x.key] || 0)), money(t.real), money(t.paid), money(t.pending), money(t.savings), money(t.balance)]],
+      columnStyles: right(Array.from({ length: cl.length + 6 }, (_, i) => i + 1)),
       styles: { ...base.styles, fontSize: 7, cellPadding: 2.5 },
-      didParseCell: (d) => { if (d.section === 'body' && d.column.index === 9 && String(d.cell.raw).startsWith('-')) d.cell.styles.textColor = C.red; },
+      didParseCell: (d) => { if (d.section === 'body' && d.column.index === cl.length + 6 && String(d.cell.raw).startsWith('-')) d.cell.styles.textColor = C.red; },
     });
 
     tagSection();

@@ -2,7 +2,7 @@
 // Regla: en partidas con desglose, el gasto real ES la suma de sus
 // transacciones; las hojas lo indican para no sumar dos veces.
 
-import { CATS, SAVINGS, keyLabel, parseKey, MONTH_NAMES } from './model.js';
+import { catList, SAVINGS, keyLabel, parseKey, MONTH_NAMES } from './model.js';
 import { itemCalc, monthCalc, periodCalc, tagCalc, tagList } from './calc.js';
 import { tagInfo } from './tags.js';
 import { toNumber } from './money.js';
@@ -55,14 +55,14 @@ export function reportData(state, keys) {
   const months = sorted.map((key) => {
     const month = state.months[key] || null;
     const calc = monthCalc(month);
-    const cats = CATS.map(({ key: cat, label }) => ({
+    const cats = catList(state).map(({ key: cat, label }) => ({
       key: cat, label,
-      items: month ? month[cat].map((it) => {
+      items: month && month[cat] ? month[cat].map((it) => {
         const c = itemCalc(it);
         return { name: it.name, tag: it.tag || '', mode: it.mode, date: it.date, notes: it.notes, calc: c, status: itemStatus(c),
           tx: it.mode === 'tx' ? [...it.tx].sort((a, b) => (a.date || '').localeCompare(b.date || '')) : [] };
       }) : [],
-      calc: calc.cats[cat],
+      calc: calc.cats[cat] || { real: 0, paid: 0, pending: 0, budget: 0, budgetReal: 0, remaining: 0, unspent: 0, reserved: 0, over: 0, count: 0, committed: 0 },
     }));
     const mapItem = (it) => {
       const c = itemCalc(it);
@@ -81,14 +81,15 @@ export function reportData(state, keys) {
 const M = (cents) => ({ v: toNumber(cents), t: 'money' });
 const MB = (cents) => ({ v: toNumber(cents), t: 'money', bold: true });
 
-function colLetter(i) { return String.fromCharCode(65 + i); }
+function colLetter(i) { let s = ''; i += 1; while (i > 0) { const r = (i - 1) % 26; s = String.fromCharCode(65 + r) + s; i = Math.floor((i - 1) / 26); } return s; }
 
 export function workbookSheets(state, keys, now = new Date()) {
   const r = reportData(state, keys);
   const sheets = [];
 
   // --- Resumen ---
-  const head = ['Mes', 'Ingresos', 'Gastos fijos (con presupuesto)', 'Gastos bebé (con presupuesto)', 'Gastos generales (con presupuesto)', 'Gasto real total',
+  const cl = r.period.cats;
+  const head = ['Mes', 'Ingresos', ...cl.map((c) => `${c.label} (con presupuesto)`), 'Gasto real total',
     'Pagado', 'Pendiente de pago', 'Presupuesto por gastar (reservado)', 'Ahorro', 'Reembolsos cobrados', 'Saldo libre (ingresos − gastos − reservado − ahorro + reembolsos cobrados)', 'Disponible tras pagos y ahorro (+ reembolsos cobrados)', 'Reembolsos por cobrar',
     'Presupuesto asignado', 'Gasto real en partidas con presupuesto', 'Presupuesto restante (− = exceso)'];
   const rows = [
@@ -101,19 +102,19 @@ export function workbookSheets(state, keys, now = new Date()) {
   const first = rows.length + 1;
   for (const m of r.months) {
     const c = m.calc;
-    rows.push([m.label, M(c.income), M(c.cats.fixed.committed), M(c.cats.baby.committed), M(c.cats.general.committed), M(c.real),
+    rows.push([m.label, M(c.income), ...cl.map((x) => M(c.cats[x.key] ? c.cats[x.key].committed : 0)), M(c.real),
       M(c.paid), M(c.pending), M(c.reserved), M(c.savings), M(c.reimbDone), M(c.balance), M(c.cashNow), M(c.reimbPending), M(c.budget), M(c.budgetReal), M(c.budgetRemaining)]);
   }
   const last = rows.length;
   const t = r.period.totals;
-  const totVals = [t.income, t.fixed, t.baby, t.general, t.real, t.paid, t.pending, t.reserved, t.savings, t.reimbDone, t.balance, t.income - t.paid - t.savingsDone + t.reimbDone, t.reimbPending, t.budget, t.budgetReal, t.budget - t.budgetReal];
+  const totVals = [t.income, ...cl.map((x) => t[x.key] || 0), t.real, t.paid, t.pending, t.reserved, t.savings, t.reimbDone, t.balance, t.income - t.paid - t.savingsDone + t.reimbDone, t.reimbPending, t.budget, t.budgetReal, t.budget - t.budgetReal];
   rows.push([{ v: 'TOTAL', bold: true }, ...totVals.map((v, i) => ({ f: `SUM(${colLetter(i + 1)}${first}:${colLetter(i + 1)}${last})`, v: toNumber(v), t: 'money', bold: true }))]);
   if (!r.single) {
     const a = r.period.avg;
     rows.push([{ v: `Promedio mensual (${r.period.monthsWithData} meses con datos)`, bold: true },
-      MB(a.income), MB(a.fixed), MB(a.baby), MB(a.general), MB(a.real), MB(a.paid), MB(a.pending), MB(a.reserved), MB(a.savings), null, MB(a.balance)]);
+      MB(a.income), ...cl.map((x) => MB(a[x.key] || 0)), MB(a.real), MB(a.paid), MB(a.pending), MB(a.reserved), MB(a.savings), null, MB(a.balance)]);
   }
-  sheets.push({ name: 'Resumen', rows, header: 4, widths: [30, 14, 14, 14, 16, 16, 14, 16, 18, 14, 16, 24, 24, 16, 18, 22, 22] });
+  sheets.push({ name: 'Resumen', rows, header: 4, widths: [30, 14, ...cl.map(() => 16), 16, 14, 16, 18, 14, 16, 24, 24, 16, 18, 22, 22] });
 
   // --- Ingresos ---
   const inc = [['Mes', 'Descripción', 'Fecha', 'Importe', 'Observaciones']];

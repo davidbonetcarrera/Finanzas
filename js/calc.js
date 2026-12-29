@@ -11,7 +11,9 @@
 //  - Pendiente = gasto real − pagado.
 //  - Restante = presupuesto − gasto real (negativo = exceso).
 
-import { CATS } from './model.js';
+import { monthCatKeys, catList } from './model.js';
+
+const sumOf = (cats, f) => Object.values(cats).reduce((a, c) => a + c[f], 0);
 
 export function itemCalc(item) {
   if (item.mode === 'tx') {
@@ -56,14 +58,14 @@ export function categoryCalc(items) {
 export function monthCalc(month) {
   const income = month ? month.incomes.reduce((a, i) => a + (i.amount || 0), 0) : 0;
   const cats = {};
-  for (const { key } of CATS) cats[key] = categoryCalc(month ? month[key] : []);
-  const real = cats.fixed.real + cats.baby.real + cats.general.real;
-  const paid = cats.fixed.paid + cats.baby.paid + cats.general.paid;
+  for (const key of monthCatKeys(month)) cats[key] = categoryCalc(month && month[key] ? month[key] : []);
+  const real = sumOf(cats, 'real');
+  const paid = sumOf(cats, 'paid');
   const pending = real - paid;
-  const budget = cats.fixed.budget + cats.baby.budget + cats.general.budget;
-  const budgetReal = cats.fixed.budgetReal + cats.baby.budgetReal + cats.general.budgetReal;
-  const unspent = cats.fixed.unspent + cats.baby.unspent + cats.general.unspent;
-  const over = cats.fixed.over + cats.baby.over + cats.general.over;
+  const budget = sumOf(cats, 'budget');
+  const budgetReal = sumOf(cats, 'budgetReal');
+  const unspent = sumOf(cats, 'unspent');
+  const over = sumOf(cats, 'over');
   // Ahorros: no son gasto; se restan aparte. "Apartado" = ya transferido/guardado.
   const sv = categoryCalc(month && month.savings ? month.savings : []);
   const savings = sv.real, savingsDone = sv.paid, savingsPending = sv.pending;
@@ -72,8 +74,8 @@ export function monthCalc(month) {
   const reimb = rb.real, reimbDone = rb.paid, reimbPending = rb.pending;
   const closed = !!(month && month.budgetsClosed);
   // presupuesto aún sin gastar de partidas no finalizadas, ya restado del saldo
-  const reserved = closed ? 0 : cats.fixed.reserved + cats.baby.reserved + cats.general.reserved;
-  for (const { key } of CATS) cats[key].committed = cats[key].real + (closed ? 0 : cats[key].reserved);
+  const reserved = closed ? 0 : sumOf(cats, 'reserved');
+  for (const key of Object.keys(cats)) cats[key].committed = cats[key].real + (closed ? 0 : cats[key].reserved);
   const committed = real + reserved;          // gastos reales + presupuesto reservado
   return {
     income, cats, real, paid, pending,
@@ -102,8 +104,8 @@ export function tagCalc(month, into = {}) {
     const e = into[tag] || (into[tag] = { committed: 0, real: 0 });
     e.committed += committed; e.real += real;
   };
-  for (const { key } of CATS) {
-    for (const it of month[key]) {
+  for (const key of monthCatKeys(month)) {
+    for (const it of month[key] || []) {
       const tag = it.tag || '';
       if (it.mode !== 'tx') { if (it.amount) add(tag, it.amount, it.amount); continue; }
       for (const t of it.tx) if (t.amount) add(tag, t.amount, t.amount); // las compras van con el icono de su partida
@@ -134,10 +136,12 @@ export function periodCalc(state, keys) {
     tot.balance += m.balance; tot.savings += m.savings; tot.savingsDone += m.savingsDone; tot.spendBalance += m.spendBalance; tot.reserved += m.reserved; tot.committed += m.committed; tot.reimb += m.reimb; tot.reimbDone += m.reimbDone; tot.reimbPending += m.reimbPending;
     tot.budget += m.budget; tot.budgetReal += m.budgetReal;
     tot.unspent += m.unspent; tot.over += m.over;
-    for (const { key } of CATS) tot[key] += m.cats[key].committed; // con presupuesto por gastar
+    for (const key of Object.keys(m.cats)) tot[key] = (tot[key] || 0) + m.cats[key].committed; // con presupuesto por gastar
   }
   const avg = {};
-  for (const k of ['income', 'real', 'paid', 'pending', 'balance', 'savings', 'reserved', 'committed', 'fixed', 'baby', 'general']) {
+  const cl = catList(state);
+  for (const { key } of cl) if (tot[key] === undefined) tot[key] = 0;
+  for (const k of ['income', 'real', 'paid', 'pending', 'balance', 'savings', 'reserved', 'committed', ...cl.map((c) => c.key)]) {
     avg[k] = n ? Math.round(tot[k] / n) : 0;
   }
 
@@ -146,8 +150,8 @@ export function periodCalc(state, keys) {
   for (const key of sorted) {
     const month = state.months[key];
     if (!month) continue;
-    for (const { key: cat, label } of CATS) {
-      for (const it of month[cat]) {
+    for (const { key: cat, label } of cl) {
+      for (const it of month[cat] || []) {
         const c = itemCalc(it);
         if (!c.hasBudget) continue;
         const k = cat + '|' + norm(it.name);
@@ -165,8 +169,8 @@ export function periodCalc(state, keys) {
   for (const key of sorted) {
     const month = state.months[key];
     if (!month) continue;
-    for (const { key: cat, label } of CATS) {
-      for (const it of month[cat]) {
+    for (const { key: cat, label } of cl) {
+      for (const it of month[cat] || []) {
         const c = itemCalc(it);
         if (!c.real) continue;
         const k = cat + '|' + norm(it.name);
@@ -181,7 +185,7 @@ export function periodCalc(state, keys) {
   const byTag = {};
   for (const key of sorted) tagCalc(state.months[key] || null, byTag);
 
-  return { months, monthsWithData: n, totals: tot, avg, budgets, topItems, byTag: tagList(byTag) };
+  return { months, monthsWithData: n, totals: tot, avg, budgets, topItems, byTag: tagList(byTag), cats: cl };
 }
 
 /** Fin de mes: el presupuesto sin gastar pasa a Ahorros y deja de reservarse. */

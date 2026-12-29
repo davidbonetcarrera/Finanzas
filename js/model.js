@@ -12,6 +12,26 @@ export const CATS = [
   { key: 'general', label: 'Gastos generales' },
 ];
 
+// Categorías de gastos configurables por perfil (templates.cats = [{ id, label }]).
+// Las tres de base siempre existen (se pueden renombrar); las nuevas tienen
+// id «c» + 10 caracteres y se guardan como month[id] / templates[id].
+export const BASE_CAT_KEYS = CATS.map((c) => c.key);
+export const isCustomCat = (k) => typeof k === 'string' && /^c[a-z0-9]{10}$/.test(k);
+export const newCatId = () => 'c' + uid().slice(0, 10);
+export const defaultCats = () => CATS.map((c) => ({ id: c.key, label: c.label }));
+/** Lista de categorías de gastos del perfil: [{ key, label }]. */
+export function catList(state) {
+  const list = (state && state.templates && state.templates.cats) || defaultCats();
+  return list.map((c) => ({ key: c.id, label: c.label }));
+}
+/** Claves de categorías de gastos presentes en un mes (base + nuevas). */
+export function monthCatKeys(month) {
+  if (!month) return BASE_CAT_KEYS;
+  return [...BASE_CAT_KEYS, ...Object.keys(month).filter(isCustomCat)];
+}
+// «Gastos generales» son gastos sueltos (no se repiten); el resto puede repetirse.
+export const recurringCat = (k) => k !== 'general';
+
 // Ahorros: sección aparte. No es gasto, pero se resta del saldo del mes.
 export const SAVINGS = { key: 'savings', label: 'Ahorros' };
 
@@ -40,6 +60,7 @@ export function newState() {
     settings: { autoLockMin: 5, theme: 'dark', carryAmounts: true },
     meta: { created: Date.now(), lastBackup: null },
     templates: {
+      cats: defaultCats(),
       income: [],
       fixed: FIXED_SEED.map(([name, mode], i) => ({ id: 'fx' + (i + 1), name, mode, amount: 0, budget: 0 })),
       baby: [],
@@ -162,9 +183,8 @@ export function buildMonth(state, key) {
       const p = prev ? prev.incomes.find((i) => i.tpl === t.id) : null;
       return newIncome({ tpl: t.id, name: t.name, amount: p ? p.amount : (t.amount || 0) });
     }),
-    fixed: state.templates.fixed.map((t) => carry(t, prev && prev.fixed)),
-    baby: state.templates.baby.map((t) => carry(t, prev && prev.baby)),
-    general: [],
+    ...Object.fromEntries(catList(state).map(({ key }) => [key,
+      recurringCat(key) ? (state.templates[key] || []).map((t) => carry(t, prev && prev[key])) : []])),
     savings: (state.templates.savings || []).map((t) => carry(t, prev && prev.savings)),
     budgetsClosed: false,
     reimb: [],
@@ -279,8 +299,22 @@ export function normalizeState(raw) {
   s.meta.created = Number.isFinite(meta.created) ? meta.created : Date.now();
   s.meta.lastBackup = Number.isFinite(meta.lastBackup) ? meta.lastBackup : null;
   s.templates.income = arr(raw.templates.income, 200).map((t) => normTpl(t, false));
+  // categorías de gastos: las de base siempre, en su orden guardado; después las nuevas
+  const cats = [];
+  const seenCat = new Set();
+  for (const c of arr(raw.templates.cats, 30)) {
+    if (!c || typeof c !== 'object') continue;
+    const k = c.id;
+    if (seenCat.has(k) || !(BASE_CAT_KEYS.includes(k) || isCustomCat(k))) continue;
+    seenCat.add(k);
+    cats.push({ id: k, label: str(c.label, 40) || CATS.find((x) => x.key === k)?.label || 'Gastos' });
+  }
+  for (const c of CATS) if (!seenCat.has(c.key)) cats.splice(CATS.indexOf(c), 0, { id: c.key, label: c.label });
+  s.templates.cats = cats;
+  const customCats = cats.map((c) => c.id).filter(isCustomCat);
   s.templates.fixed = arr(raw.templates.fixed, 200).map((t) => normTpl(t));
   s.templates.baby = arr(raw.templates.baby, 200).map((t) => normTpl(t));
+  for (const k of customCats) s.templates[k] = arr(raw.templates[k], 200).map((t) => normTpl(t));
   s.templates.savings = arr(raw.templates.savings, 200).map((t) => normTpl(t));
   // Sección «Horas» quitada de este perfil (las horas guardadas se conservan)
   if (raw.templates.hoursOff === true) s.templates.hoursOff = true;
@@ -303,6 +337,7 @@ export function normalizeState(raw) {
       reimb: arr(m.reimb).map(normItem),
       jobs: arr(m.jobs, 100).map(normJob),
     };
+    for (const ck of customCats) s.months[k][ck] = arr(m[ck]).map(normItem);
     // v1.6 guardaba las horas sin empresa: se pasan a un apartado «Horas»
     if (Array.isArray(m.hours) && m.hours.length && !s.months[k].jobs.length) {
       s.months[k].jobs.push(normJob({ id: 'h-' + k, name: 'Horas', rate: cents(m.hourRate) || oldRate, entries: m.hours }));
