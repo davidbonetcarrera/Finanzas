@@ -3,7 +3,7 @@ import { h, formSheet, pickIcon, choose, confirmDanger, infoSheet, toast, saveFi
 import { fmt, toInput, parseAmount } from './money.js';
 import {
   CATS, SAVINGS, REIMB, MONTH_NAMES, newState, monthKey, parseKey, shiftKey, keyLabel, yearKeys, newItem, newTx, newIncome,
-  viewMonth, ensureMonth, latestBefore, normalizeState, uid, newJob, newHours, jobMinutes, parseHours, fmtHours, hoursMoney, moveUnpaidHours, setTemplateTag,
+  viewMonth, ensureMonth, latestBefore, normalizeState, normalizeRoot, newRoot, newProfile, viewOf, PROFILE_ICONS, uid, newJob, newHours, jobMinutes, parseHours, fmtHours, hoursMoney, moveUnpaidHours, setTemplateTag,
 } from './model.js';
 import { itemCalc, monthCalc, periodCalc, reopenBudgets, pendingReimbBefore, tagCalc, tagList } from './calc.js';
 import { TAGS, NO_TAG, tagInfo, guessTag } from './tags.js';
@@ -19,7 +19,10 @@ const root = document.getElementById('app');
 const now = new Date();
 
 const app = {
-  state: null,
+  state: null, // vista del perfil activo (plantillas y meses del perfil + ajustes comunes)
+  root: null,  // todos los datos: ajustes comunes y perfiles
+  profileId: null,
+  pickProfile: false,
   session: null,
   key: monthKey(now.getFullYear(), now.getMonth() + 1),
   tab: 'gastos',
@@ -31,6 +34,32 @@ const app = {
   lastActivity: Date.now(),
   hiddenAt: null,
 };
+
+// ---------------------------------------------------------------------------
+// Perfiles: el perfil elegido se recuerda sólo en este móvil (no es un dato cifrado)
+
+const PROFILE_KEY = 'finanzas.perfil';
+function rememberedProfile() { try { return localStorage.getItem(PROFILE_KEY); } catch { return null; } }
+function rememberProfile(id) { try { localStorage.setItem(PROFILE_KEY, id); } catch { /* sin almacenamiento */ } }
+
+/** Cambia todos los datos (al abrir, restaurar o recibir cambios) manteniendo el perfil activo si existe. */
+function setRoot(r) {
+  app.root = r;
+  const want = app.profileId || rememberedProfile();
+  const p = r.profiles.find((x) => x.id === want) || r.profiles[0];
+  app.profileId = p.id;
+  app.state = viewOf(r, p.id);
+}
+
+function switchProfile(id) {
+  if (!app.root) return;
+  app.profileId = id;
+  rememberProfile(id);
+  app.state = viewOf(app.root, id);
+  app.virtual.clear();
+  app.pickProfile = false;
+  render();
+}
 
 // ---------------------------------------------------------------------------
 // Guardado cifrado
@@ -50,7 +79,7 @@ function flushSave() {
   clearTimeout(saveTimer);
   if (!dirty || !app.session || !app.state) return saveChain;
   dirty = false;
-  const snapshot = JSON.parse(JSON.stringify(app.state));
+  const snapshot = JSON.parse(JSON.stringify(app.root));
   const session = app.session;
   saveChain = saveChain.then(async () => {
     const env = await seal(session, snapshot);
@@ -106,7 +135,7 @@ async function syncStart() {
   try {
     const rec = await loadSync();
     if (rec && rec.code === sync.code && rec.base) {
-      sync.base = normalizeState(await openWith(app.session, rec.base));
+      sync.base = normalizeRoot(await openWith(app.session, rec.base));
       sync.rev = rec.rev;
     }
   } catch { sync.base = null; sync.rev = 0; }
@@ -114,7 +143,7 @@ async function syncStart() {
 }
 
 function hasLocalChanges() {
-  return sync.force || !sync.base || !same(shared(app.state), sync.base);
+  return sync.force || !sync.base || !same(shared(app.root), sync.base);
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -139,7 +168,7 @@ async function syncNow() {
         if (r === 'stop') break;
       }
       if (!hasLocalChanges()) { setSync('ok'); break; }
-      const snap = clone(shared(app.state));
+      const snap = clone(shared(app.root));
       const env = await seal(app.session, snap);
       const nr = await remotePut(sync.code, sync.rev, env);
       if (nr > 0) {
@@ -165,16 +194,16 @@ async function pullMerge() {
   if (!r) { sync.rev = 0; sync.base = null; return 'ok'; } // se volverá a crear al subir
   let data;
   try { data = await openWith(app.session, r.env); } catch { askRemotePassword(r.env); return 'stop'; }
-  const remote = normalizeState(data);
+  const remote = normalizeRoot(data);
   if (isEditing()) return 'wait';
-  const local = shared(app.state);
-  const merged = !hasLocalChanges() ? remote : normalizeState({ ...merge3(sync.base || undefined, local, remote), v: remote.v });
+  const local = shared(app.root);
+  const merged = !hasLocalChanges() ? remote : normalizeRoot({ ...merge3(sync.base || undefined, local, remote), v: remote.v });
   if (app.state.sync) merged.sync = app.state.sync;
   const changed = !same(shared(merged), local);
   sync.base = clone(shared(remote)); sync.rev = r.rev;
   await saveSync({ code: sync.code, rev: r.rev, base: r.env });
   if (changed) {
-    app.state = merged;
+    setRoot(merged);
     app.virtual.clear();
     dirty = true;
     await flushSave();
@@ -225,7 +254,7 @@ async function enableSharing() {
   try {
     toast('Conectando…');
     await flushSave();
-    const snap = clone(shared(app.state));
+    const snap = clone(shared(app.root));
     const env = await seal(app.session, snap);
     const rev = await remotePut(code, 0, env);
     if (!(rev > 0)) throw new Error('rev');
@@ -279,7 +308,7 @@ async function joinShared(fromSetup) {
   let opened;
   try { opened = await open(r.env, v.pass); } catch { toast('Contraseña incorrecta', 'error'); return; }
   let data;
-  try { data = normalizeState(opened.data); } catch { toast('Los datos compartidos no son válidos', 'error'); return; }
+  try { data = normalizeRoot(opened.data); } catch { toast('Los datos compartidos no son válidos', 'error'); return; }
   if (!fromSetup) {
     const ok = await choose({
       title: '¿Usar las finanzas compartidas?',
@@ -291,7 +320,7 @@ async function joinShared(fromSetup) {
   await saveSync({ code, rev: r.rev, base: r.env });
   data.sync = { code };
   app.session = opened.session;
-  app.state = data;
+  setRoot(data);
   app.virtual.clear();
   dirty = true;
   await flushSave();
@@ -303,7 +332,7 @@ async function joinShared(fromSetup) {
 async function stopSharing() {
   const ok = await confirmDanger('¿Dejar de sincronizar este móvil?', 'Los datos se quedan en este móvil, pero dejarán de recibir y enviar cambios. El otro móvil sigue igual.', 'Dejar de sincronizar');
   if (!ok) return;
-  delete app.state.sync;
+  app.state.sync = undefined;
   sync.code = null; sync.status = 'off';
   await saveSync(null);
   dirty = true;
@@ -354,6 +383,7 @@ function scheduleRender() {
 function render() {
   pendingRender = false;
   if (!app.state) return;
+  if (app.pickProfile) { root.replaceChildren(profilePicker()); return; }
   const fk = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.fk : null;
   root.replaceChildren(shell());
   if (fk) {
@@ -395,6 +425,7 @@ function shell() {
         h('button', { class: 'icon-btn', 'aria-label': 'Mes siguiente', onclick: () => goMonth(1) }, '›'),
       ),
       h('div', { class: 'top-actions' },
+        app.root.profiles.length > 1 ? h('button', { class: 'icon-btn profile-btn', 'aria-label': `Perfil: ${app.state.profile.name}. Cambiar de perfil`, title: app.state.profile.name, onclick: () => { app.pickProfile = true; render(); } }, app.state.profile.icon) : null,
         h('span', { id: 'save-state', 'data-state': 'saved' }, 'Guardado', syncBadge()),
         h('button', { class: 'icon-btn', 'aria-label': 'Bloquear', title: 'Bloquear', onclick: () => lock() }, iconLock()),
         h('button', { class: 'icon-btn' + (app.tab === 'ajustes' ? ' active' : ''), 'aria-label': 'Ajustes', title: 'Ajustes', onclick: () => setTab('ajustes') }, iconGear()),
@@ -1261,7 +1292,7 @@ async function exportPdf(keys, btn) {
   try {
     const { buildPdf } = await import('./pdf.js');
     const blob = await buildPdf(app.state, keys);
-    await saveFile(blob, fileSlug(keys) + '.pdf');
+    await saveFile(blob, fileSlug(keys, app.state) + '.pdf');
   } catch (e) {
     console.error(e);
     toast('No se pudo generar el PDF', 'error');
@@ -1272,7 +1303,7 @@ async function exportXlsx(keys, btn) {
   btn.disabled = true;
   try {
     const bytes = buildXlsx(workbookSheets(app.state, keys));
-    await saveFile(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), fileSlug(keys) + '.xlsx');
+    await saveFile(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), fileSlug(keys, app.state) + '.xlsx');
   } catch (e) {
     console.error(e);
     toast('No se pudo generar el Excel', 'error');
@@ -1309,6 +1340,73 @@ function monthPicker() {
 // ---------------------------------------------------------------------------
 // AJUSTES
 
+// ---------------------------------------------------------------------------
+// PERFILES
+
+function profilePicker() {
+  const r = app.root;
+  return h('div', { class: 'lock profiles' },
+    h('h1', null, '¿Qué finanzas quieres ver?'),
+    h('ul', { class: 'profile-list' }, r.profiles.map((p) => {
+      const c = monthCalc(viewMonth(viewOf(r, p.id), app.key, new Map()));
+      return h('li', null, h('button', { class: 'profile-card' + (p.id === app.profileId ? ' current' : ''), onclick: () => switchProfile(p.id) },
+        h('span', { class: 'profile-ico', 'aria-hidden': 'true' }, p.icon),
+        h('span', { class: 'profile-main' }, h('b', null, p.name), h('small', null, `${keyLabel(app.key)} · saldo ${fmt(c.balance)}`)),
+        h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')));
+    })),
+    h('button', { class: 'btn ghost', onclick: () => editProfile(null) }, '+ Nuevo perfil'),
+  );
+}
+
+function profilesCard() {
+  const r = app.root;
+  return h('section', { class: 'card' },
+    h('h2', null, 'Perfiles'),
+    h('p', { class: 'muted small' }, 'Cada perfil tiene sus propios ingresos, gastos, partidas que se repiten y meses (por ejemplo, la casa de la ciudad y la de la playa). La contraseña, los ajustes y el compartir en vivo son comunes.'),
+    h('ul', { class: 'rows' }, r.profiles.map((p) => h('li', { class: 'with-tag' },
+      h('span', { class: 'tag-btn', 'aria-hidden': 'true' }, p.icon),
+      h('button', { class: 'row-btn', onclick: () => editProfile(p) },
+        h('span', { class: 'row-main' }, h('span', { class: 'row-name' }, p.name), h('small', null, p.id === app.profileId ? 'abierto ahora' : 'toca para cambiar el nombre o el icono')),
+        p.id !== app.profileId ? h('span', { class: 'btn small', role: 'presentation', onclick: (e) => { e.stopPropagation(); switchProfile(p.id); } }, 'Abrir') : null)))),
+    h('button', { class: 'btn small ghost', onclick: () => editProfile(null) }, '+ Nuevo perfil'),
+  );
+}
+
+async function editProfile(p) {
+  const v = await formSheet({
+    title: p ? `Perfil · ${p.name}` : 'Nuevo perfil',
+    fields: [
+      { name: 'icon', label: 'Icono', type: 'icons', value: p ? p.icon : '🏖️', options: PROFILE_ICONS.map((x) => ({ key: x, icon: x, label: '' })) },
+      { name: 'name', label: 'Nombre', type: 'text', value: p ? p.name : '', required: true, autofocus: !p, placeholder: 'Casa de la playa, negocio…' },
+      p ? null : { type: 'note', name: 'n', label: 'Empieza vacío: añade sus ingresos y gastos (y sus partidas que se repiten) como hiciste con el primero.' },
+    ].filter(Boolean),
+    submitLabel: p ? 'Guardar' : 'Crear',
+    deleteLabel: p && app.root.profiles.length > 1 ? 'Eliminar perfil' : null,
+  });
+  if (!v) return;
+  if (v === 'delete') {
+    const months = Object.keys(p.months).length;
+    if (!(await confirmDanger(`¿Eliminar «${p.name}»?`, `Se borrarán sus ${months} mes${months === 1 ? '' : 'es'} guardado${months === 1 ? '' : 's'} y sus partidas${app.state.sync ? ', también en el otro móvil' : ''}. No se puede deshacer: descarga antes una copia cifrada si la necesitas.`, 'Eliminar perfil'))) return;
+    app.root.profiles = app.root.profiles.filter((x) => x.id !== p.id);
+    if (app.profileId === p.id) { app.profileId = null; setRoot(app.root); rememberProfile(app.profileId); }
+    app.virtual.clear(); queueSave(); render();
+    toast('Perfil eliminado');
+    return;
+  }
+  const icon = PROFILE_ICONS.includes(v.icon) ? v.icon : '🏠';
+  if (p) {
+    const x = app.root.profiles.find((q) => q.id === p.id);
+    if (x) { x.name = v.name.slice(0, 40); x.icon = icon; }
+    queueSave(); render();
+    return;
+  }
+  const np = newProfile(v.name.slice(0, 40), icon);
+  app.root.profiles.push(np);
+  queueSave();
+  switchProfile(np.id);
+  toast(`${icon} ${np.name} creado`);
+}
+
 function viewSettings() {
   const st = app.state;
   const days = st.meta.lastBackup ? Math.floor((Date.now() - st.meta.lastBackup) / 86400000) : null;
@@ -1324,6 +1422,7 @@ function viewSettings() {
     h('button', { class: 'btn small ghost', onclick: () => editTemplate(kind, null) }, '+ Añadir'));
 
   return h('div', { class: 'stack' },
+    profilesCard(),
     syncCard(st),
     h('section', { class: 'card' },
       h('h2', null, 'Seguridad'),
@@ -1371,7 +1470,7 @@ function viewSettings() {
       h('p', { class: 'muted small' }, 'Elimina todos los datos de este dispositivo. No se puede deshacer: descarga antes una copia.'),
       h('button', { class: 'btn danger', onclick: wipeAll }, 'Borrar todo'),
     ),
-    h('p', { class: 'muted small center' }, 'Finanzas personales · v1.17 · funciona sin conexión'),
+    h('p', { class: 'muted small center' }, 'Finanzas personales · v1.18 · funciona sin conexión'),
   );
 }
 
@@ -1411,7 +1510,7 @@ function installHelp() {
 async function exportBackup() {
   await flushSave();
   app.state.meta.lastBackup = Date.now();
-  const env = await seal(app.session, shared(app.state));
+  const env = await seal(app.session, shared(app.root));
   queueSave();
   const d = todayISO();
   await saveFile(new Blob([JSON.stringify(env)], { type: 'application/json' }), `finanzas-copia-cifrada-${d}.json`);
@@ -1451,19 +1550,19 @@ async function importBackup(fromSetup) {
     return;
   }
   let data;
-  try { data = normalizeState(opened.data); } catch { toast('El contenido de la copia no es válido', 'error'); return; }
-  const n = Object.keys(data.months).length;
+  try { data = normalizeRoot(opened.data); } catch { toast('El contenido de la copia no es válido', 'error'); return; }
+  const n = data.profiles.reduce((a, p) => a + Object.keys(p.months).length, 0);
   if (!fromSetup) {
     const ok = await choose({
       title: '¿Reemplazar los datos actuales?',
-      message: [`La copia contiene ${n} mes${n === 1 ? '' : 'es'} con datos.`, 'Todos los datos actuales de este dispositivo se sustituirán por los de la copia. Tu contraseña actual se mantiene.'],
+      message: [`La copia contiene ${n} mes${n === 1 ? '' : 'es'} con datos${data.profiles.length > 1 ? ` en ${data.profiles.length} perfiles` : ''}.`, 'Todos los datos actuales de este dispositivo se sustituirán por los de la copia. Tu contraseña actual se mantiene.'],
       buttons: [{ label: 'Reemplazar', value: true, class: 'danger' }, { label: 'Cancelar', value: null, class: 'ghost' }],
     });
     if (!ok) return;
     if (app.state.sync) data.sync = app.state.sync;
-    app.state = data;
+    setRoot(data);
   } else {
-    app.state = data;
+    setRoot(data);
     app.session = opened.session;
   }
   app.virtual.clear();
@@ -1559,7 +1658,7 @@ async function wipeAll() {
   if (!v || v === 'delete') return;
   clearTimeout(saveTimer); dirty = false;
   await wipeVault();
-  app.state = null; app.session = null;
+  app.state = null; app.root = null; app.session = null;
   location.reload();
 }
 
@@ -1567,7 +1666,7 @@ async function lock() {
   if (!app.state) return;
   await flushSave();
   if (sync.code && !sync.busy) await syncNow();
-  app.state = null;
+  app.state = null; app.root = null;
   app.session = null;
   sync.code = null; sync.status = 'off'; clearTimeout(sync.timer);
   app.virtual.clear();
@@ -1622,7 +1721,7 @@ async function showLock() {
       const { session, data } = await open(vault, p);
       setFailInfo({ n: 0, until: 0 });
       app.session = session;
-      app.state = normalizeState(data);
+      setRoot(normalizeRoot(data));
       startSessionUi();
     } catch {
       // La contraseña cambió desde que se activó Face ID: se desactiva
@@ -1641,7 +1740,7 @@ async function showLock() {
       const { session, data } = await open(vault, pass.value);
       setFailInfo({ n: 0, until: 0 });
       app.session = session;
-      app.state = normalizeState(data);
+      setRoot(normalizeRoot(data));
       startSessionUi();
     } catch {
       f.n += 1;
@@ -1702,7 +1801,7 @@ function showSetup() {
     if (p1.value !== p2.value) { err.textContent = 'Las contraseñas no coinciden.'; return; }
     btn.disabled = true; btn.textContent = 'Preparando cifrado…';
     app.session = await createSession(p1.value);
-    app.state = newState();
+    setRoot(newRoot());
     dirty = true;
     await flushSave();
     requestPersistence();
@@ -1722,6 +1821,7 @@ function showSetup() {
 function startSessionUi() {
   app.lastActivity = Date.now();
   applyTheme(app.state.settings.theme);
+  app.pickProfile = app.root.profiles.length > 1;
   render();
   syncStart();
 }

@@ -101,7 +101,7 @@ export function formSheet({ title, fields, submitLabel = 'Guardar', deleteLabel 
         el.value = f.value || '';
         inputs[f.name] = el;
         const btns = f.options.map((o) => h('button', {
-          type: 'button', class: 'icon-opt', 'data-key': o.key, 'aria-pressed': String(o.key === el.value), title: o.label,
+          type: 'button', class: 'icon-opt', 'data-key': o.key, 'aria-pressed': String(o.key === el.value), title: o.label || o.icon, 'aria-label': o.label || o.icon,
           onclick: (e) => {
             el.value = o.key;
             for (const b of btns) b.setAttribute('aria-pressed', String(b === e.currentTarget));

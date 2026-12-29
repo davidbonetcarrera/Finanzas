@@ -30,7 +30,19 @@ export function periodTitle(keys) {
   return `Informe · ${keyLabel(sorted[0])} a ${keyLabel(sorted[sorted.length - 1])} (${sorted.length} meses)`;
 }
 
-export function fileSlug(keys) {
+/** Nombre del perfil para los informes (sólo si hay más de uno). */
+export function profileName(state) {
+  return state && state.root && state.root.profiles.length > 1 && state.profile ? state.profile.name : '';
+}
+const slugify = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+export function fileSlug(keys, state = null) {
+  const p = profileName(state);
+  const base = fileSlugBase(keys);
+  return p && slugify(p) ? `${base}-${slugify(p)}` : base;
+}
+
+function fileSlugBase(keys) {
   const sorted = [...keys].sort();
   if (sorted.length === 1) return `finanzas-${sorted[0]}`;
   const years = [...new Set(sorted.map((k) => parseKey(k).year))];
@@ -62,7 +74,8 @@ export function reportData(state, keys) {
     return { reimb, savings, key, label: keyLabel(key), short: MONTH_NAMES[parseKey(key).month - 1].slice(0, 3) + ' ' + String(parseKey(key).year).slice(2), month, calc, cats,
       incomes: month ? month.incomes : [], byTag: tagCalc(month) };
   });
-  return { keys: sorted, single: sorted.length === 1, title: periodTitle(sorted), months, period: periodCalc(state, sorted) };
+  const pname = profileName(state);
+  return { keys: sorted, single: sorted.length === 1, title: periodTitle(sorted) + (pname ? ` · ${pname}` : ''), months, period: periodCalc(state, sorted) };
 }
 
 const M = (cents) => ({ v: toNumber(cents), t: 'money' });

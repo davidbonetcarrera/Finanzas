@@ -106,9 +106,9 @@ small { font-size: .78rem; }
   display: grid; grid-template-columns: repeat(5, 1fr); gap: 1px;
   margin: 0 8px; border-radius: 12px; overflow: hidden; background: var(--line); box-shadow: var(--shadow);
 }
-.strip-cell { background: var(--surface); padding: 6px 3px 7px; text-align: center; min-width: 0; }
+.strip-cell { background: var(--surface); padding: 6px 2px 7px; text-align: center; min-width: 0; }
 .strip-cell span { display: block; font-size: .62rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
-.strip-cell b { display: block; font-size: .78rem; letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.strip-cell b { display: block; font-size: clamp(.6rem, 2.7vw, .9rem); letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .strip-cell.pos b { color: var(--olive); }
 .strip-cell.neg b { color: var(--neg); }
 .strip-cell.warn b { color: var(--warn); }
@@ -368,7 +368,6 @@ dialog::backdrop { background: rgb(10 6 4 / 0.6); }
 .noscript { padding: 24px; text-align: center; }
 
 @media (min-width: 420px) {
-  .strip-cell b { font-size: .86rem; }
   .amt { width: 124px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -410,3 +409,17 @@ pre.invite { white-space: pre-wrap; word-break: break-all; font-size: .85rem; ba
 .bar.dim i { opacity: .45; }
 .rows li.with-tag { display: flex; align-items: center; gap: 10px; }
 .rows li.with-tag .row-btn { flex: 1; min-width: 0; }
+@media (max-width: 340px) {
+  .strip-cell { padding-left: 1px; padding-right: 1px; }
+  .strip-cell b { letter-spacing: -.06em; }
+}
+/* Perfiles */
+.profiles h1 { font-size: 1.3rem; margin-bottom: 8px; }
+.profile-list { list-style: none; margin: 0; padding: 0; width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 10px; }
+.profile-card { width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); color: inherit; text-align: left; }
+.profile-card.current { border-color: var(--accent); }
+.profile-ico { font-size: 2rem; line-height: 1; width: 44px; text-align: center; }
+.profile-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.profile-main b { font-size: 1.05rem; }
+.profile-main small { color: var(--muted); }
+.profile-btn { font-size: 1.25rem; }

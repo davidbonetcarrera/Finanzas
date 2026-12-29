@@ -308,3 +308,67 @@ export function normalizeState(raw) {
   }
   return s;
 }
+
+// ---------------------------------------------------------------------------
+// Perfiles (v2): varias finanzas separadas (p. ej. casa de la ciudad y casa de
+// la playa) dentro de los mismos datos cifrados. Ajustes, contraseña y
+// sincronización son comunes; cada perfil tiene sus plantillas y sus meses.
+
+export const ROOT_VERSION = 2;
+export const PROFILE_ICONS = ['🏠', '🏖️', '🏢', '🏡', '🌴', '⛰️', '🚗', '💼', '👶', '❤️', '🐾', '⭐'];
+
+export function newProfile(name = 'Casa', icon = '🏠', id = uid()) {
+  const b = newState();
+  b.templates.fixed = []; // un perfil nuevo empieza sin gastos base
+  return { id, name, icon, templates: b.templates, months: b.months };
+}
+
+export function newRoot() {
+  const b = newState();
+  return { v: ROOT_VERSION, settings: b.settings, meta: b.meta, profiles: [{ id: 'main', name: 'Casa', icon: '🏠', templates: b.templates, months: b.months }] };
+}
+
+/** Acepta el formato antiguo (v1, un solo perfil) o el de perfiles (v2). */
+export function normalizeRoot(raw) {
+  if (raw && raw.v === SCHEMA_VERSION) {
+    const f = normalizeState(raw);
+    const out = { v: ROOT_VERSION, settings: f.settings, meta: f.meta, profiles: [{ id: 'main', name: 'Casa', icon: '🏠', templates: f.templates, months: f.months }] };
+    if (f.sync) out.sync = f.sync;
+    return out;
+  }
+  if (!raw || typeof raw !== 'object' || raw.v !== ROOT_VERSION || !Array.isArray(raw.profiles) || !raw.profiles.length) {
+    throw new Error('Formato de datos no reconocido');
+  }
+  let first = null;
+  const seen = new Set();
+  const profiles = [];
+  for (const p of raw.profiles.slice(0, 20)) {
+    if (!p || typeof p !== 'object') continue;
+    const f = normalizeState({ v: SCHEMA_VERSION, settings: raw.settings, meta: raw.meta, sync: raw.sync, templates: p.templates || {}, months: p.months || {} });
+    if (!first) first = f;
+    let pid = id(p.id);
+    if (seen.has(pid)) pid = uid();
+    seen.add(pid);
+    profiles.push({ id: pid, name: str(p.name, 40) || 'Perfil', icon: PROFILE_ICONS.includes(p.icon) ? p.icon : '🏠', templates: f.templates, months: f.months });
+  }
+  if (!first) throw new Error('Formato de datos no reconocido');
+  const out = { v: ROOT_VERSION, settings: first.settings, meta: first.meta, profiles };
+  if (first.sync) out.sync = first.sync;
+  return out;
+}
+
+/** Vista de un perfil con la forma de siempre (settings/meta son los comunes). */
+export function viewOf(root, profileId) {
+  const p = root.profiles.find((x) => x.id === profileId) || root.profiles[0];
+  const v = { v: SCHEMA_VERSION, settings: root.settings, meta: root.meta, templates: p.templates, months: p.months };
+  Object.defineProperty(v, 'profile', { value: p, enumerable: false });
+  Object.defineProperty(v, 'root', { value: root, enumerable: false });
+  // el código de sincronización es del conjunto (no se guarda en la vista)
+  Object.defineProperty(v, 'sync', {
+    enumerable: false, configurable: true,
+    get: () => root.sync,
+    set: (x) => { if (x === undefined) delete root.sync; else root.sync = x; },
+  });
+  return v;
+}
+
