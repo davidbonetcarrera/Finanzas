@@ -167,3 +167,7 @@ icons/, vendor/, tests/
 ## Categorías de gastos (v1.22)
 
 En **Ajustes → Categorías de gastos** puedes cambiar el nombre de Gastos fijos, del bebé y generales, y crear categorías nuevas con «+ Nueva categoría». Cada perfil tiene las suyas. Las nuevas funcionan como los gastos fijos (sus partidas pueden repetirse cada mes y se configuran en «Partidas que se repiten»). Una categoría nueva sólo se puede eliminar cuando no tiene gastos en ningún mes. Totales, PDF y Excel usan los nombres y categorías que tengas.
+
+## Reembolsos y gasto total (v1.23)
+
+Cuando marcas un reembolso como cobrado, su importe se resta de «Gastos» (gasto neto) en la franja de arriba, en Totales y en el PDF/Excel, porque ese dinero ya volvió. Mientras está pendiente, el gasto sigue contando entero. El saldo libre no cambia: ya sumaba lo reembolsado.

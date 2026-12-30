@@ -311,12 +311,15 @@ test('reembolsos: el pago ya está en gastos; al cobrarlo se suma al saldo', asy
   assert.equal(c.reimbDone, 2000);
   assert.equal(c.reimbPending, 8000);
   assert.equal(c.cashNow, 300000 - 100000 + 2000, 'lo cobrado vuelve al disponible');
+  assert.equal(c.net, 100000 - 2000, 'lo reembolsado se resta de los gastos');
+  assert.equal(c.balance, c.income - c.net - c.savings);
   ensureMonth(s, '2026-11');
   const pend = pendingReimbBefore(s, '2026-11');
   assert.deepEqual(pend.map((p) => p.item.name), ['Cena de trabajo']);
   pend[0].item.paid = true;
   assert.equal(monthCalc(m).reimbPending, 0);
   assert.equal(monthCalc(m).balance, 210000, 'al cobrarlo desde otro mes se suma al saldo de su mes');
+  assert.equal(monthCalc(m).net, 90000);
   const raw = JSON.parse(JSON.stringify(s)); delete raw.months['2026-11'].reimb;
   assert.deepEqual(normalizeState(raw).months['2026-11'].reimb, []);
 });

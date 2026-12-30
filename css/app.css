@@ -431,3 +431,5 @@ pre.invite { white-space: pre-wrap; word-break: break-all; font-size: .85rem; ba
 .c-x1 { --cc: var(--c-x1); } .c-x2 { --cc: var(--c-x2); } .c-x3 { --cc: var(--c-x3); } .c-x4 { --cc: var(--c-x4); } .c-x5 { --cc: var(--c-x5); } .c-x6 { --cc: var(--c-x6); }
 .chart .c-x1, .chart .c-x2, .chart .c-x3, .chart .c-x4, .chart .c-x5, .chart .c-x6 { fill: var(--cc); }
 .sw.c-x1, .sw.c-x2, .sw.c-x3, .sw.c-x4, .sw.c-x5, .sw.c-x6 { background: var(--cc); }
+
+.net-row td { font-weight: 600; }

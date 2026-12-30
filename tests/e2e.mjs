@@ -247,7 +247,7 @@ assert.equal(await page.getByLabel('Pagado: Renta').isChecked(), true);
 await page.getByRole('button', { name: 'Mes anterior' }).click();
 assert.equal(await page.getByLabel('Importe de Renta').inputValue(), '1000.00', 'el mes anterior no cambia');
 assert.match(await page.locator('.cat-reimb').textContent(), /OK reembolsado/);
-assert.equal(await strip('Gastos'), '$1,916.49');
+assert.equal(await strip('Gastos'), '$1,836.49', 'lo reembolsado se resta de los gastos');
 assert.equal(await strip('Saldo'), '$963.51', 'el reembolso cobrado se suma al saldo de su mes');
 
 // 9. Totales anuales
@@ -272,7 +272,7 @@ await shot('07-bloqueo');
 await page.getByLabel('Contraseña').fill(PASS);
 await page.getByRole('button', { name: 'Desbloquear' }).click();
 await page.locator('.tabbar').waitFor();
-assert.equal(await strip('Gastos'), '$1,916.49', 'los datos persisten tras recargar');
+assert.equal(await strip('Gastos'), '$1,836.49', 'los datos persisten tras recargar');
 await page.getByRole('button', { name: 'Bloquear' }).click();
 await page.getByRole('button', { name: 'Desbloquear' }).waitFor();
 const stored = await page.evaluate(() => new Promise((res) => {
@@ -302,7 +302,7 @@ await chooser.setFiles(backup);
 await p2.locator('dialog[open]').getByLabel('Contraseña de la copia').fill(PASS);
 await p2.locator('dialog[open]').getByRole('button', { name: 'Abrir copia' }).click();
 await p2.locator('.tabbar').waitFor();
-assert.equal((await p2.locator('.strip-cell', { hasText: 'Gastos' }).locator('b').textContent()).trim(), '$1,916.49', 'restaurado en el otro dispositivo');
+assert.equal((await p2.locator('.strip-cell', { hasText: 'Gastos' }).locator('b').textContent()).trim(), '$1,836.49', 'restaurado en el otro dispositivo');
 await p2.screenshot({ path: OUT + '09-restaurado-android.png', fullPage: true });
 
 // 12. Tema claro
